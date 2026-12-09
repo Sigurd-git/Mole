@@ -291,6 +291,11 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         let launcher = directory.appendingPathComponent("Burrow.command")
         do {
             try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } catch {
+            reply(nil, error.localizedDescription)
+            return
+        }
+        do {
             let script = """
             #!/bin/bash
             /bin/rm -f -- "$0"

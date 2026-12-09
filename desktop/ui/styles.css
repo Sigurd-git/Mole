@@ -170,7 +170,7 @@ strong, th, button { font-weight: 620; }
 .network-rates { display: flex; flex-wrap: wrap; gap: 8px 23px; }
 .network-rates > div { display: grid; gap: 4px; }
 .network-rates span { display: flex; gap: 5px; align-items: center; color: #cfdfd5; font-size: 11px; }
-.network-rates span::before, .scan-legend span:first-child::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--legend, #82dfa9); flex: 0 0 6px; }
+.network-rates span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--legend, #82dfa9); flex: 0 0 6px; }
 .network-rates .legend-upload { --legend: #a9beee; }
 .network-rates strong { font-size: 18px; font-variant-numeric: tabular-nums; letter-spacing: -.035em; white-space: nowrap; }
 #network-chart { display: block; width: 100%; height: 72px; margin-top: 8px; }
@@ -179,7 +179,7 @@ strong, th, button { font-weight: 620; }
 .metric { display: flex; flex-direction: column; padding: 15px 16px 14px; }
 .metric header { display: flex; gap: 8px; align-items: center; }
 .metric header h2 { font-size: 13px; }
-.metric-icon { width: 29px; height: 29px; border-radius: 8px; display: inline-grid; flex: 0 0 29px; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, var(--card)); }
+.metric-icon { width: 29px; height: 29px; border-radius: 8px; display: inline-grid; flex: 0 0 29px; place-items: center; color: var(--tone); background: var(--hover); background: color-mix(in srgb, var(--tone) 13%, var(--card)); }
 .processor { --tone: var(--metric-green); }
 .memory { --tone: var(--metric-blue); }
 .disk { --tone: var(--metric-amber); }
@@ -232,7 +232,7 @@ th[aria-sort="ascending"] .sort-button span:last-child::after { content: "↑"; 
 .empty-icon { width: 52px; height: 52px; display: grid; place-items: center; background: var(--selected); color: var(--accent); border-radius: 14px; }
 .empty-icon .icon { width: 25px; height: 25px; }
 .path-bar { display: flex; align-items: center; gap: 10px; }
-.path-bar .truncate { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.path-bar .truncate { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .distribution { display: grid; grid-template-columns: minmax(165px, .8fr) 1.65fr; align-items: center; gap: 18px; padding: 20px; }
 .distribution h2, .distribution p { color: var(--muted); font-size: 12px; }
 .distribution strong { display: block; font-size: 32px; letter-spacing: -.055em; margin: 5px 0; }
@@ -241,7 +241,6 @@ th[aria-sort="ascending"] .sort-button span:last-child::after { content: "↑"; 
 .scan-strip span { flex-basis: 0; min-width: 1px; background: var(--segment); }
 .scan-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 10px; color: var(--muted); font-size: 11px; }
 .scan-legend > span { display: inline-flex; gap: 5px; align-items: center; max-width: 150px; }
-.scan-legend span:first-child, .scan-legend span:nth-child(n) { --legend: var(--segment); }
 .scan-legend > span::before { content: ""; display: inline-block; width: 6px; height: 6px; flex: 0 0 6px; background: var(--segment); border-radius: 50%; }
 .scan-legend b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; }
 .segment-0 { --segment: var(--metric-green); }

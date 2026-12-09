@@ -78,8 +78,7 @@ function notice(page, message, tone = "info") {
 }
 
 function errorText(error) {
-  const message = error?.message ?? error;
-  return String(message ?? t("requestFailed")).replace(/^JavaScript execution returned a result of an unsupported type$/, t("requestFailed"));
+  return String(error?.message ?? error ?? t("requestFailed"));
 }
 
 async function request(operation, args = {}) {
@@ -295,7 +294,10 @@ function statusSnapshot(raw) {
 function renderProcesses() {
   const list = [...(state.snapshot?.top_processes ?? [])];
   function value(process) {
-    return state.processSort === "cpu" ? (process.cpu ?? 0) : (process.memory_bytes ?? process.memory ?? 0);
+    if (state.processSort === "cpu") return process.cpu ?? 0;
+    const totalMemory = state.snapshot?.memory?.total;
+    if (!(totalMemory > 0)) return process.memory ?? 0;
+    return process.memory_bytes ?? (process.memory ?? 0) * totalMemory / 100;
   }
   const direction = state.processAscending ? 1 : -1;
   list.sort((a, b) => direction * (value(a) - value(b)));
