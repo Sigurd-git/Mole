@@ -92,7 +92,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         case "apps":
             run("apps", ["uninstall", "--list"], deadline: 90, reply: reply)
         case "history":
-            run("history", ["--json", "--limit", "40"], deadline: 20, reply: reply)
+            run("history", ["history", "--json", "--limit", "40"], deadline: 20, reply: reply)
         case "preview":
             guard let kind = maintenance(body["kind"]), kind != .uninstall else {
                 reply(nil, localized("Invalid preview.", "预览请求无效。"))
