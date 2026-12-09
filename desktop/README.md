@@ -23,9 +23,11 @@ open .artifacts/desktop/Burrow.app
 
 You can pass a custom `Burrow.app` output path to `desktop/build.sh`. The bundle targets macOS 12 and later and contains native Intel and Apple Silicon binaries. The build is ad hoc signed for development. It has no Developer ID signature or notarization.
 
+Run `desktop/package.sh` after building to create and verify `.artifacts/desktop/Burrow-macos-universal.dmg`. Open the disk image and drag Burrow into Applications.
+
 ## Test on macOS
 
-The **Desktop macOS** GitHub Actions workflow builds and verifies the universal bundle on Intel and Apple Silicon runners. It opens an AppKit window and checks real CLI status sampling, scans a temporary folder, filters the installed app inventory, runs maintenance previews, and checks operation history. A successful job uploads the app archive, a screenshot of the native window, and the smoke report.
+The **Desktop macOS** GitHub Actions workflow builds and verifies the universal bundle and mounts its disk image on Intel and Apple Silicon runners. It opens an AppKit window and checks real CLI status sampling, scans a temporary folder, filters the installed app inventory, runs maintenance previews, and checks operation history. The workflow uploads the universal `.dmg` as a standalone download and keeps the screenshots and smoke reports in separate artifacts.
 
 For a local native smoke run after building:
 
