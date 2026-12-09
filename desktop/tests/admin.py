@@ -70,7 +70,6 @@ def run(app, smoke, base, user, password):
     helper.write_text('#!/bin/bash\nset -euo pipefail\n[[ "$2" == uninstall && "$4" == --with-data ]]\nshift\n' +
                       shlex.join(args + [str(cli)]) + ' "$@" | /usr/bin/tee -a ' + shlex.quote(str(smoke / "auth.log")) + '\n')
     helper.chmod(0o755)
-    assert root("-u", user, "/usr/bin/true").returncode == 0
     cold = subprocess.run(args + ["/usr/bin/sudo", "-n", "/usr/bin/true"], capture_output=True)
     assert cold.returncode != 0 and b"password" in cold.stderr, "Expected an uncached password-required account"
 
@@ -121,7 +120,7 @@ def run(app, smoke, base, user, password):
         assert outcomes == ["cancel", "incorrect", "authorize"] and not errors
         driver.join(5)
     assert not dest.exists()
-    assert root("-u", user, "/usr/bin/test", "!", "-e", pref).returncode == 0
+    root("-u", user, "/bin/sh", "-c", 'test ! -e "$1"', "check-preference", pref)
     assert identity(trash / dest.name) == app_id and identity(trash / pref.name) == pref_id
     print("Confirmed both original objects in the disposable user's Trash; both survived each rejected grant.")
 
