@@ -58,7 +58,8 @@ final class StatusMenu: NSObject {
     var hasSample: Bool { (model.snapshot?.cpu.logical_cpu ?? 0) > 0 }
 
     func testPopover() -> Bool {
-        guard let button = item.button, button.window != nil, hasSample else { return false }
+        guard let button = item.button, button.window != nil, hasSample, model.memoryPercent.hasSuffix("%"),
+              button.attributedTitle.string.contains(model.memoryPercent) else { return false }
         button.performClick(nil)
         let shown = popover.isShown
         popover.performClose(nil)

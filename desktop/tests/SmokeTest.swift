@@ -12,7 +12,7 @@ final class DesktopSmokeTest {
     private var started = false
 
     init?(arguments: [String]) {
-        guard arguments.count == 6, arguments[1] == "--smoke-test" else { return nil }
+        guard arguments.count >= 6, arguments[1] == "--smoke-test" else { return nil }
         fixture = URL(fileURLWithPath: arguments[2], isDirectory: true)
         script = URL(fileURLWithPath: arguments[3])
         output = URL(fileURLWithPath: arguments[4], isDirectory: true)

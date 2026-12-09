@@ -150,7 +150,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
                         do {
                             try plan.load()
                             self.cleanup = plan
-                            reply(plan.items.map(\.payload), nil)
+                            reply(["token": plan.token, "items": plan.items.map(\.payload)], nil)
                         } catch { reply(nil, error.localizedDescription) }
                     }
                 } catch { reply(nil, error.localizedDescription) }
@@ -232,6 +232,8 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webWatching = false
         uninstall?.cancel()
+        cleanup = nil
+        diskItems.removeAll()
         lastPreview = nil
         webView.reload()
     }
@@ -309,7 +311,14 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             }
         }
         do {
-            try command.start(executable: executable ?? cli, arguments: arguments, authorize: authorize)
+            var progress: ((String) -> Void)?
+            if executable?.lastPathComponent == "burrow-clean.sh" {
+                progress = { [weak self] line in
+                    guard line.hasPrefix("BURROW_STAGE ") else { return }
+                    self?.emit("burrow:cleanup-stage", text: String(line.dropFirst("BURROW_STAGE ".count)))
+                }
+            }
+            try command.start(executable: executable ?? cli, arguments: arguments, authorize: authorize, onLine: progress)
             jobs[name] = command
         } catch {
             reply(nil, error.localizedDescription)
@@ -317,7 +326,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     }
 
     private func runCleanup(_ body: [String: Any], reply: @escaping Reply) {
-        guard let plan = cleanup, let ids = body["selected"] as? [Int], jobs["maintenance"] == nil,
+        guard let plan = cleanup, body["token"] as? String == plan.token, let ids = body["selected"] as? [Int], jobs["maintenance"] == nil,
               uninstall == nil, let items = try? plan.selection(ids) else {
             reply(nil, localized("Scan and select items first.", "请先扫描并勾选项目。"))
             return
@@ -329,7 +338,13 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             do { try plan.writeSelection(items) } catch { reply(nil, error.localizedDescription); return }
             self.cleanup = nil
             let worker = self.cli.deletingLastPathComponent().appendingPathComponent("bin/burrow-clean.sh")
-            self.run("maintenance", ["apply", plan.directory.path, plan.system ? "system" : "user"], deadline: 300, executable: worker, authorize: plan.system) { _, error in
+            let system = items.contains { $0.system }
+            self.run("maintenance", ["apply", plan.directory.path, system ? "system" : "user"], deadline: 300, executable: worker, authorize: system) { _, error in
+                if FileManager.default.fileExists(atPath: plan.directory.appendingPathComponent("denied").path) {
+                    self.cleanup = plan
+                    reply(["denied": true], nil)
+                    return
+                }
                 do { reply(["outcomes": try plan.outcomes(items), "message": error ?? ""], nil) }
                 catch { reply(nil, error.localizedDescription) }
             }
@@ -475,6 +490,10 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
         bridge.statusChanged = { [weak statusMenu] in statusMenu?.update($0) }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        let language = localized("en", "zh-CN")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.burrowLanguage = '\(language)'", injectionTime: .atDocumentStart, forMainFrameOnly: true
+        ))
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "burrow")
 
         let webView = WKWebView(frame: .zero, configuration: config)

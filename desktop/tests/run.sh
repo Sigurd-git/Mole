@@ -20,12 +20,19 @@ xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macos12.0" -swift-version 5
     -o "$bundle/Contents/MacOS/Burrow"
 /usr/bin/codesign --force --sign - "$bundle"
 
+# Cancellation of the password sheet must never produce a password on stdout.
+xcrun --sdk macosx swiftc -D BURROW_SMOKE_TEST desktop/helpers/askpass.swift -o "$output/askpass-test"
+auth_status=0
+"$output/askpass-test" > "$output/password-response" || auth_status=$?
+[[ $auth_status -eq 1 && ! -s "$output/password-response" ]]
+
 # The runner opens an AppKit window and drives its controls through WebKit.
-# The only removal is a freshly created fixture moved to an isolated test Trash.
+# Every mutation in this smoke run is limited to a freshly created fixture.
 MOLE_TEST_NO_AUTH=1 python3 - "$bundle" "$fixture" "$repository/desktop/tests/smoke.js" "$output" << 'PYTHON'
 import json
 import os
 import pathlib
+import platform
 import plistlib
 import subprocess
 import sys
@@ -59,7 +66,8 @@ with tempfile.TemporaryDirectory(prefix="BurrowFixture-", dir=apps) as sandbox:
     kept.write_bytes(bytes(32768))
     with tempfile.TemporaryDirectory(prefix="trash-", dir=output) as trash:
         subprocess.run(
-            [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output), str(test_app)],
+            [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output), str(test_app),
+             "-AppleLanguages", "(zh-Hans)" if platform.machine() == "arm64" else "(en)"],
             env={**os.environ, "MOLE_TEST_TRASH_DIR": trash, "BURROW_SMOKE_CLEAN": str(selected)},
             check=True, timeout=630,
         )

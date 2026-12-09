@@ -20,15 +20,17 @@ struct FileIdentity {
 final class CleanupReview {
     let directory: URL
     let system: Bool
+    let token = UUID().uuidString
     struct Item {
         let path: String
         let id: FileIdentity?
         let selectable: Bool
+        let system: Bool
         let group: String
         let family: String
         let bytes: Int?
         var payload: [String: Any] {
-            ["path": path, "selectable": selectable, "group": group, "family": family, "bytes": bytes as Any? ?? NSNull()]
+            ["path": path, "selectable": selectable, "system": system, "group": group, "family": family, "bytes": bytes as Any? ?? NSNull()]
         }
     }
     private(set) var items: [Item] = []
@@ -59,7 +61,7 @@ final class CleanupReview {
             if inventory[row[0]]?.selectable == true { continue }
             let identity = FileIdentity(row[0])
             let item = Item(path: row[0], id: identity, selectable: identity != nil && ["1", "2"].contains(row[5]),
-                            group: row[3], family: row[4], bytes: row[2] == "true" ? Int(row[1]).map { $0 * 1024 } : nil)
+                            system: row[5] == "2" || row[3] == "System", group: row[3], family: row[4], bytes: row[2] == "true" ? Int(row[1]).map { $0 * 1024 } : nil)
             inventory[item.path] = item
         }
         // A folder move also affects its descendants. Offer the more precise
@@ -76,7 +78,7 @@ final class CleanupReview {
         }
         items = sorted.map { item in
             guard containing.contains(item.path) else { return item }
-            return Item(path: item.path, id: item.id, selectable: false, group: item.group, family: item.family, bytes: item.bytes)
+            return Item(path: item.path, id: item.id, selectable: false, system: item.system, group: item.group, family: item.family, bytes: item.bytes)
         }
     }
     func selection(_ indices: [Int]) throws -> [Item] {
@@ -87,6 +89,8 @@ final class CleanupReview {
         return indices.map { items[$0] }
     }
     func writeSelection(_ selected: [Item]) throws {
+        let denial = directory.appendingPathComponent("denied")
+        if FileManager.default.fileExists(atPath: denial.path) { try FileManager.default.removeItem(at: denial) }
         var data = Data()
         for item in selected {
             guard let id = item.id else { throw CocoaError(.fileNoSuchFile) }

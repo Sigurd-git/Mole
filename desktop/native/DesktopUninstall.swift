@@ -13,6 +13,8 @@ final class DesktopUninstall {
     private var cancellationReply: Reply?
     private var transcript = ""
     private var groups: [String: [String]] = [:]
+    private var requiresAdmin = false
+    private var brewManaged = false
     private var ready = false
     private(set) var confirmed = false
 
@@ -44,7 +46,13 @@ final class DesktopUninstall {
         if line == "BURROW_UNINSTALL_READY " + nonce, let reply = previewReply {
             ready = true
             previewReply = nil
-            reply(groups, nil)
+            reply(["groups": groups, "requiresAdmin": requiresAdmin, "brewManaged": brewManaged], nil)
+        } else if line.hasPrefix("BURROW_REVIEW_OPTIONS " + nonce + " ") {
+            let parts = line.split(separator: " ")
+            if parts.count == 4 {
+                requiresAdmin = parts[2] == "1"
+                brewManaged = parts[3] == "1"
+            }
         } else if line.hasPrefix("BURROW_REVIEW " + nonce + " ") {
             let fields = line.split(separator: " ", maxSplits: 3)
             if fields.count == 4, let data = Data(base64Encoded: String(fields[3])),

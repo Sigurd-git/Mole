@@ -14,6 +14,13 @@ dialog.addButton(withTitle: chinese ? "授权" : "Authorize")
 dialog.addButton(withTitle: chinese ? "取消" : "Cancel").keyEquivalent = "\u{1b}"
 dialog.window.initialFirstResponder = password
 app.activate(ignoringOtherApps: true)
+#if BURROW_SMOKE_TEST
+// Exercise the actual password field and Cancel control without credentials.
+DispatchQueue.main.async {
+    guard dialog.accessoryView is NSSecureTextField, dialog.window.isVisible else { exit(2) }
+    dialog.buttons[1].performClick(nil)
+}
+#endif
 guard dialog.runModal() == .alertFirstButtonReturn else { exit(1) }
 FileHandle.standardOutput.write(Data((password.stringValue + "\n").utf8))
 password.stringValue = ""

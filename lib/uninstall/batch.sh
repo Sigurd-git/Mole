@@ -2689,7 +2689,10 @@ _batch_preview_and_confirm() {
         # Burrow renders this exact review before it can answer on the same
         # subprocess pipe. EOF, a timeout, and malformed replies never consent.
         if [[ -n "${desktop_review_nonce:-}" ]]; then
-            local group value
+            local group value admin=0 brew_managed=0
+            if [[ ${#sudo_apps[@]} -gt 0 || ${#brew_cask_apps[@]} -gt 0 ]]; then admin=1; fi
+            if [[ ${#brew_cask_apps[@]} -gt 0 ]]; then brew_managed=1; fi
+            printf 'BURROW_REVIEW_OPTIONS %s %s %s\n' "$desktop_review_nonce" "$admin" "$brew_managed"
             for group in application related system review kept personal; do
                 case "$group" in
                     application) value="$app_path" ;;
@@ -3803,7 +3806,7 @@ batch_uninstall_applications() {
     fi
 
     # Run brew autoremove silently in background to avoid interrupting UX.
-    if [[ $brew_apps_removed -gt 0 && "${MOLE_DRY_RUN:-0}" != "1" ]]; then
+    if [[ $brew_apps_removed -gt 0 && "${MOLE_DRY_RUN:-0}" != "1" && -z "${desktop_review_nonce:-}" ]]; then
         # This background job never needs terminal input. Keeping its stdin
         # attached lets the Perl timeout fallback hand off the controlling tty
         # and suspend the foreground uninstall prompt with SIGTTIN.

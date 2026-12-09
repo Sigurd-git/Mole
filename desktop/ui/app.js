@@ -593,7 +593,7 @@ async function preview(kind) {
     if (!job.cancelled) {
       $("plan-search").value = "";
       $("preview-output").replaceChildren();
-      state.preview = kind === "clean" ? { kind, items: response.map((item, id) => ({...item, id})), selected: new Set() }
+      state.preview = kind === "clean" ? { kind, token: response.token, items: response.items.map((item, id) => ({...item, id})), selected: new Set() }
         : { kind, output: plainTranscript(response) };
       $("maintenance").dataset.state = "ready";
       notice("maintenance");
@@ -628,9 +628,13 @@ async function runMaintenance(kind) {
   notice("maintenance", t("maintenanceRunning"), "working");
   $("stop-preview").hidden = true;
   try {
-    const result = await request("runMaintenance", { kind, selected: [...(state.preview.selected ?? [])] });
+    const result = await request("runMaintenance", { kind, token: state.preview.token, selected: [...(state.preview.selected ?? [])] });
     if (result === false) {
       notice("maintenance");
+      return;
+    }
+    if (result.denied) {
+      notice("maintenance", t("authRetry"), "error");
       return;
     }
     const ok = kind === "clean" ? !result.message && result.outcomes.every(row => row.status === "removed") : result.ok;
@@ -708,11 +712,12 @@ async function reviewUninstall() {
   app.message = t("uninstallWorking");
   renderUninstall();
   try {
-    app.groups = await request("uninstallPreview", {
+    const plan = await request("uninstallPreview", {
       path: app.path, bundleID: app.bundle_id, keepData: $("uninstall-keep-data").checked
     });
     app.phase = "ready";
-    app.message = t("uninstallReady");
+    app.groups = plan.groups;
+    app.message = [t("uninstallReady"), plan.brewManaged ? t("brewManaged") : "", plan.requiresAdmin ? t("adminAfterReview") : ""].filter(Boolean).join(" ");
   } catch (error) {
     app.phase = "error";
     app.output = plainTranscript(errorText(error));
@@ -867,6 +872,12 @@ document.addEventListener("keydown", event => {
   if (event.metaKey && event.key.toLowerCase() === "r") {
     event.preventDefault();
     if (!$("refresh").disabled && !$("refresh").hidden) refresh();
+  }
+});
+window.addEventListener("burrow:cleanup-stage", event => {
+  if (state.previewJob || state.maintenancePending) {
+    notice("maintenance", t(state.maintenancePending ? "maintenanceRunning" : "previewWorking") + " · " + groupLabel(event.detail), "working");
+    $("stop-preview").hidden = state.maintenancePending;
   }
 });
 window.addEventListener("burrow:status", event => statusSnapshot(event.detail));

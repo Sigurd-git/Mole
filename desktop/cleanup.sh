@@ -19,9 +19,17 @@ if [[ "$burrow_mode" == apply ]]; then
         burrow_parent_ids+=("$parent_id")
         burrow_object_ids+=("$object_id")
         burrow_selected_index+=$'\n'"$selected"$'\n'
-    done <"$burrow_workspace/selection"
+    done < "$burrow_workspace/selection"
     [[ ${#burrow_selected_paths[@]} -gt 0 ]] || exit 1
 fi
+
+# Burrow renders each stage as progress in its window.
+start_section() {
+    TRACK_SECTION=1
+    SECTION_ACTIVITY=0
+    CURRENT_SECTION="$1"
+    printf 'BURROW_STAGE %s\n' "$CURRENT_SECTION"
+}
 
 # Called after the CLI's discovery checks. Special owner-managed operations
 # (snapshots, database compaction, etc.) remain inventory-only. Never replay
@@ -42,7 +50,7 @@ append_dry_run_cleanup_target() {
         esac
     done
     if [[ "$burrow_mode" == scan ]]; then
-        printf '%s\0' "$candidate" "$kb" "$known" "${CURRENT_SECTION:-Other}" "${description:-}" "$selectable" >>"$burrow_workspace/items"
+        printf '%s\0' "$candidate" "$kb" "$known" "${CURRENT_SECTION:-Other}" "${description:-}" "$selectable" >> "$burrow_workspace/items"
         return 0
     fi
     [[ "$selectable" != 0 && "$burrow_selected_index" == *$'\n'"$candidate"$'\n'* ]] || return 0
@@ -65,13 +73,14 @@ append_dry_run_cleanup_target() {
                 [[ ! -e "$candidate" && ! -L "$candidate" ]]; then
                 result=removed
             fi
-        elif safe_remove "$candidate" true "$kb" "${_MOLE_CLEAN_SECTION_DEADLINE:-}" "${burrow_parents[i]}" "${burrow_parent_ids[i]}" "${burrow_object_ids[i]}" &&
+        elif safe_remove "$candidate" true "$kb" "${_MOLE_CLEAN_SECTION_DEADLINE:-}" "${burrow_parents[i]}" "${burrow_parent_ids[i]}" "${burrow_object_ids[i]}" \
+            "${expected_file_sha256:-}" "${expected_absent_path:-}" &&
             [[ ! -e "$candidate" && ! -L "$candidate" ]]; then
             result=removed
         else
             result=retained
         fi
-        printf '%s\0%s\0%s\0' "$candidate" "$result" "$kb" >>"$burrow_workspace/outcomes"
+        printf '%s\0%s\0%s\0' "$candidate" "$result" "$kb" >> "$burrow_workspace/outcomes"
         break
     done
     return 0
@@ -89,7 +98,7 @@ render_clean_preview_from_ledger() {
         [[ "$status" == removed && "$kb" =~ ^[0-9]+$ ]] || continue
         files_cleaned=$((files_cleaned + 1))
         total_size_cleaned=$((total_size_cleaned + kb))
-    done <"$burrow_workspace/outcomes"
+    done < "$burrow_workspace/outcomes"
     total_items=$files_cleaned
 }
 
@@ -100,6 +109,7 @@ export MOLE_DRY_RUN=1
 if [[ "$burrow_system" == system ]]; then
     export MOLE_DESKTOP_USER_SCOPE=0
     ensure_sudo_session "Include system maintenance items" || {
+        : > "$burrow_workspace/denied"
         echo "BURROW_AUTH_DENIED" >&2
         exit 1
     }
