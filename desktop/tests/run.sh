@@ -14,17 +14,20 @@ dd if=/dev/zero of="$fixture/Project α/sample.bin" bs=1024 count=64 2> /dev/nul
 printf 'Burrow scan fixture\n' > "$fixture/note.txt"
 fixture="$(cd -- "$fixture" && pwd -P)"
 
-/usr/bin/ditto "$app" "$bundle"
-xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macos12.0" -swift-version 5 \
-    -parse-as-library -D BURROW_SMOKE_TEST desktop/native/*.swift desktop/tests/SmokeTest.swift \
-    -o "$bundle/Contents/MacOS/Burrow"
-/usr/bin/codesign --force --sign - "$bundle"
+if [[ "${3:-}" != --prepared ]]; then
+    /usr/bin/ditto "$app" "$bundle"
+    xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macos12.0" -swift-version 5 \
+        -parse-as-library -D BURROW_SMOKE_TEST desktop/native/*.swift desktop/tests/SmokeTest.swift \
+        -o "$bundle/Contents/MacOS/Burrow"
+    /usr/bin/codesign --force --sign - "$bundle"
 
-# Cancellation of the password sheet must never produce a password on stdout.
-xcrun --sdk macosx swiftc -D BURROW_SMOKE_TEST desktop/helpers/askpass.swift -o "$output/askpass-test"
-auth_status=0
-"$output/askpass-test" > "$output/password-response" || auth_status=$?
-[[ $auth_status -eq 1 && ! -s "$output/password-response" ]]
+    # Cancellation of the password sheet must never produce a password on stdout.
+    xcrun --sdk macosx swiftc -D BURROW_SMOKE_TEST desktop/helpers/askpass.swift -o "$output/askpass-test"
+    auth_status=0
+    "$output/askpass-test" > "$output/password-response" || auth_status=$?
+    [[ $auth_status -eq 1 && ! -s "$output/password-response" ]]
+fi
+[[ "${3:-}" != --prepare ]] || exit 0
 
 # The runner opens an AppKit window and drives its controls through WebKit.
 # Every mutation in this smoke run is limited to a freshly created fixture.

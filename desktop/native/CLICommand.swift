@@ -99,6 +99,13 @@ final class CLICommand {
         let err = Pipe()
         let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS")
         process.executableURL = authorize ? helpers.appendingPathComponent("session") : executable
+        #if BURROW_SMOKE_TEST
+        let testEnvironment = ProcessInfo.processInfo.environment
+        if authorize, arguments.first == "uninstall", testEnvironment["MOLE_TEST_NO_AUTH"] == "1",
+           let launcher = testEnvironment["BURROW_TEST_ACCOUNT_LAUNCHER"] {
+            process.executableURL = URL(fileURLWithPath: launcher)
+        }
+        #endif
         process.arguments = authorize ? [executable.path] + arguments : arguments
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.standardInput = (input as Any?) ?? FileHandle.nullDevice

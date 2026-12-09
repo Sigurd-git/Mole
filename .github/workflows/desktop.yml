@@ -64,12 +64,15 @@ jobs:
           done
           /usr/bin/codesign --verify --deep --strict "$app"
 
-      - name: Exercise the native window with Mole
-        run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
+      - name: Prepare the native UI test driver
+        run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke" --prepare
 
       - name: Verify administrator uninstall of an isolated input method
         timeout-minutes: 10
         run: python3 desktop/tests/admin.py "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
+
+      - name: Exercise the native window with Mole
+        run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke" --prepared
 
       - name: Run the Go suites on macOS
         env:

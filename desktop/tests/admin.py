@@ -61,7 +61,7 @@ def run(app, smoke, base, user, password):
                    f"s.connect({str(endpoint)!r})\nwith s.makefile('rb') as f: answer=f.readline()\n"
                    "if not answer: sys.stderr.write('BURROW_AUTH_CANCELLED\\n'); sys.exit(1)\nsys.stdout.buffer.write(answer)\n")
     ask.chmod(0o755)
-    helper = ui / "Contents/MacOS/session"
+    helper = base / "launch-reviewed-fixture"
     cli = packaged / "Contents/Resources/CLI/mole"
     session = packaged / "Contents/MacOS/session"
     args = ["/usr/bin/sudo", "-n", "-H", "-u", user, "/usr/bin/env", "-i", f"HOME={home}",
@@ -70,7 +70,6 @@ def run(app, smoke, base, user, password):
     helper.write_text('#!/bin/bash\nset -euo pipefail\n[[ "$2" == uninstall && "$4" == --with-data ]]\nshift\n' +
                       shlex.join(args + [str(cli)]) + ' "$@" | /usr/bin/tee -a ' + shlex.quote(str(smoke / "auth.log")) + '\n')
     helper.chmod(0o755)
-    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", ui], check=True)
     assert root("-u", user, "/usr/bin/true").returncode == 0
     cold = subprocess.run(args + ["/usr/bin/sudo", "-n", "/usr/bin/true"], capture_output=True)
     assert cold.returncode != 0 and b"password" in cold.stderr, "Expected an uncached password-required account"
@@ -110,7 +109,8 @@ def run(app, smoke, base, user, password):
         driver = threading.Thread(target=drive_password_sheet, daemon=True)
         driver.start()
         subprocess.run([ui / "Contents/MacOS/Burrow", "--smoke-test", base, test_script, report_dir, dest,
-                        "-AppleLanguages", "(zh-Hans)"], env={**os.environ, "MOLE_TEST_NO_AUTH": "1"}, check=True, timeout=500)
+                        "-AppleLanguages", "(zh-Hans)"], env={**os.environ, "MOLE_TEST_NO_AUTH": "1",
+                        "BURROW_TEST_ACCOUNT_LAUNCHER": str(helper)}, check=True, timeout=500)
         report = report_dir / "smoke.json"
         if not report.exists():
             log = smoke / "auth.log"
