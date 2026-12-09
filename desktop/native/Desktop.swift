@@ -204,6 +204,11 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             return
         }
         let command = CLICommand(deadline: deadline) { [weak self] result in
+            #if BURROW_SMOKE_TEST
+            if self?.smoke != nil {
+                print("Smoke operation \(name): exit \(result.status), \(result.stdout.utf8.count) output bytes")
+            }
+            #endif
             self?.jobs[name] = nil
             if let failure = result.failure {
                 reply(nil, failure)

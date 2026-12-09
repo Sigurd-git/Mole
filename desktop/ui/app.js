@@ -518,6 +518,24 @@ function plainTranscript(text) {
     .replace(/\r/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim();
 }
 
+function renderPreviewFacts({ kind, output }) {
+  const values = [];
+  if (kind === "clean") {
+    const space = /Potential space:[ \t]*([\d.]+[ \t]*[KMGTPE]?B\+?)(?:[ \t]*·[ \t]*([\d,]+)[ \t]+items?)?/.exec(output);
+    if (space?.[1]) values.push(["estimatedSpace", space[1]]);
+    if (space?.[2]) values.push(["candidateItems", space[2]]);
+  } else {
+    const tasks = /Would apply[ \t]+([\d,]+)[ \t]+optimizations?/.exec(output);
+    if (tasks?.[1]) values.push(["plannedTasks", tasks[1]]);
+  }
+  $("preview-facts").hidden = values.length === 0;
+  $("preview-facts").replaceChildren(...values.map(([label, value]) => {
+    const item = element("div");
+    item.append(element("dt", "", t(label)), element("dd", "", value));
+    return item;
+  }));
+}
+
 function renderPreview() {
   for (const el of document.querySelectorAll("[data-preview]")) el.disabled = !!state.previewJob;
   for (const el of document.querySelectorAll("[data-terminal]")) {
@@ -529,6 +547,7 @@ function renderPreview() {
   if (state.preview) {
     $("preview-title").textContent = t(state.preview.kind + "Preview");
     $("preview-summary").textContent = t("previewCompleted");
+    renderPreviewFacts(state.preview);
     $("preview-output").textContent = state.preview.output;
   }
 }

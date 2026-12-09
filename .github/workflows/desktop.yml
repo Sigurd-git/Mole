@@ -12,6 +12,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
+      - 'LICENSE'
       - '.github/workflows/desktop.yml'
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
+      - 'LICENSE'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 

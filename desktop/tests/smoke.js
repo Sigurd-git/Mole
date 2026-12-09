@@ -17,11 +17,16 @@ async function waitFor(selector, predicate, timeout = 30000) {
   while (performance.now() < end) {
     const el = find(selector);
     if (el && predicate(el)) return el;
+    if (el?.dataset.state === "error") {
+      const notice = el.querySelector(".notice:not([hidden])");
+      throw new Error(selector + " failed: " + (notice?.firstElementChild?.textContent ?? ""));
+    }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  const page = document.querySelector(".page:not([hidden])");
+  const page = find("#main > .content > section.page:not([hidden])");
   const notice = page?.querySelector(".notice:not([hidden])");
-  throw new Error("Timed out waiting for " + selector + " [" + (page?.dataset.state ?? "") + "] " + (notice?.textContent ?? ""));
+  throw new Error("Timed out waiting for " + selector + " [" + (page?.id ?? "") + "/" +
+    (page?.dataset.state ?? "") + "] " + (notice?.firstElementChild?.textContent ?? ""));
 }
 
 function ready(page, timeout) {
