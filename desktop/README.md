@@ -4,13 +4,15 @@ Burrow is a macOS desktop companion for this Mole CLI fork. It uses an AppKit wi
 
 | Page | What you can do |
 | --- | --- |
-| Overview | Follow live CPU, memory, storage and network readings and sort the sampled processes. |
+| Overview | Follow live CPU, memory, storage and network readings. Sort the process sample and load it ten rows at a time. |
 | Storage | Choose a folder, compare measured sizes, open subfolders, list large files and reveal items in Finder. |
-| Applications | Search and sort the CLI inventory, see the install source and open the CLI's uninstall selector in Terminal. |
-| Maintenance | Preview cleanup and optimization in the window, then confirm a handoff to the interactive CLI in Terminal. |
+| Applications | Search the inventory, review a selected app and its files, choose whether to keep personal data, and move eligible apps to the Trash. |
+| Maintenance | Preview cleanup and optimization, confirm execution, and review the result in the window. |
 | Activity | Review recent sessions from the CLI's operation history. |
 
-The desktop app does not start administrative actions from its background bridge. A confirmed handoff opens the same bundled CLI in Terminal, where it rechecks the Mac and handles any additional permissions or confirmations.
+The menu bar displays live CPU use and macOS memory pressure while Burrow is running. Its popover shows memory, storage, network activity, and the busiest sampled processes. Closing the main window keeps the menu bar running.
+
+Burrow runs the bundled CLI with user permissions. Cleanup and optimization skip administrator-only tasks. GUI uninstall supports ordinary apps that can be moved to the Trash without administrator or Homebrew access. The window shows a refusal when a selected app requires either.
 
 ## Build and run
 

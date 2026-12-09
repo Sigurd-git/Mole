@@ -21,25 +21,48 @@ xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macos12.0" -swift-version 5
 /usr/bin/codesign --force --sign - "$bundle"
 
 # The runner opens an AppKit window and drives its controls through WebKit.
-# CLI operations are read-only or use --dry-run. Test auth guards prevent prompts.
+# The only removal is a freshly created fixture moved to an isolated test Trash.
 MOLE_TEST_NO_AUTH=1 python3 - "$bundle" "$fixture" "$repository/desktop/tests/smoke.js" "$output" << 'PYTHON'
 import json
+import os
 import pathlib
+import plistlib
 import subprocess
 import sys
+import tempfile
+import uuid
 
 bundle, fixture, script, output = map(pathlib.Path, sys.argv[1:])
 report = output / "smoke.json"
 screenshot = output / "overview.png"
 for old_output in (report, screenshot):
     old_output.unlink(missing_ok=True)
-subprocess.run(
-    [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output)],
-    check=True, timeout=480,
-)
+apps = pathlib.Path.home() / "Applications"
+apps.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="BurrowFixture-", dir=apps) as sandbox:
+    test_app = pathlib.Path(sandbox).resolve() / "Burrow Smoke Fixture.app"
+    contents = test_app / "Contents"
+    executable = contents / "MacOS" / "Fixture"
+    executable.parent.mkdir(parents=True)
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o755)
+    (contents / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleName": "Burrow Smoke Fixture",
+        "CFBundleIdentifier": "org.example.burrowsmoke." + uuid.uuid4().hex,
+        "CFBundleExecutable": "Fixture",
+        "CFBundlePackageType": "APPL",
+    }))
+    with tempfile.TemporaryDirectory(prefix="trash-", dir=output) as trash:
+        subprocess.run(
+            [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output), str(test_app)],
+            env={**os.environ, "MOLE_TEST_TRASH_DIR": trash},
+            check=True, timeout=630,
+        )
+        if test_app.exists() or not any(pathlib.Path(trash).glob("Burrow Smoke Fixture.app.*")):
+            sys.exit("The test application was not moved into the isolated Trash.")
 if not report.is_file():
     sys.exit("The app exited without a smoke report.")
 outcome = json.loads(report.read_text())
-if not outcome.get("ok") or len(outcome.get("tests", [])) != 5 or not screenshot.is_file():
+if not outcome.get("ok") or len(outcome.get("tests", [])) != 7 or not screenshot.is_file():
     sys.exit("The smoke report or screenshot is incomplete.")
 PYTHON

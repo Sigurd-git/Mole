@@ -38,6 +38,13 @@ check(/^\d{1,3}$/.test(find("#health-score").textContent), "Expected a numeric h
 check(find("#cpu-usage").textContent.includes("%"), "CPU usage is missing");
 await waitFor("#download", el => el.textContent.includes("/s"));
 tests.push("status and live network sampling");
+await waitFor("#overview", el => Number(el.dataset.processCount) >= 31, 50000);
+check(find("#process-rows").children.length === 10, "Expected ten initial process rows");
+click("#show-processes");
+check(find("#process-rows").children.length === 20, "Expected a second page of ten process rows");
+click("#show-processes");
+check(find("#process-rows").children.length === 30, "Expected a third page of ten process rows");
+tests.push("process list pagination");
 
 click('[data-page="storage"]');
 click("#choose-first-folder");
@@ -65,16 +72,34 @@ find("#app-search").value = firstApp.textContent;
 find("#app-search").dispatchEvent(new Event("input"));
 check(find("#app-rows").children.length > 0, "Expected a match for a listed app");
 tests.push("installed applications and search");
+find("#app-search").value = "Burrow Smoke Fixture";
+find("#app-search").dispatchEvent(new Event("input"));
+const removeFixture = Array.from(document.querySelectorAll("[data-uninstall-path]"))
+  .find(button => button.dataset.uninstallPath === uninstallFixture);
+check(removeFixture, "The uninstall fixture was missing from the inventory");
+removeFixture.click();
+click("#uninstall-scan");
+await waitFor("#uninstall-review", el => el.dataset.state === "ready", 185000);
+check(find("#uninstall-output").textContent.includes("Burrow Smoke Fixture"), "Uninstall preview omitted the selected app");
+click("#uninstall-confirm");
+await waitFor("#uninstall-review", el => el.dataset.state === "done", 185000);
+await ready("apps", 95000);
+check(!Array.from(document.querySelectorAll("[data-uninstall-path]")).some(button =>
+  button.dataset.uninstallPath === uninstallFixture), "Uninstalled app still appears in the inventory");
+tests.push("in-app uninstall to Trash");
 
 click('[data-page="maintenance"]');
 click('[data-preview="clean"]');
 await ready("maintenance", 185000);
 check(/Dry Run Mode|Potential space:/i.test(find("#preview-output").textContent), "Cleanup output did not identify the dry run");
-check(!find('[data-terminal="clean"]').hidden, "Reviewed cleanup is missing the Terminal handoff");
+check(!find('[data-run-maintenance="clean"]').hidden, "Reviewed cleanup is missing its in-app action");
+click('[data-run-maintenance="clean"]');
+await waitFor('[data-run-maintenance="clean"]', el => !el.disabled);
+check(find("#maintenance").dataset.state === "ready", "Cancelling cleanup confirmation changed the preview state");
 click('[data-preview="optimize"]');
 await ready("maintenance", 185000);
 check(find("#preview-output").textContent.length > 0, "Optimization dry run returned no output");
-check(!find('[data-terminal="optimize"]').hidden, "Reviewed optimization is missing the Terminal handoff");
+check(!find('[data-run-maintenance="optimize"]').hidden, "Reviewed optimization is missing its in-app action");
 tests.push("cleanup and optimization dry runs");
 
 click('[data-page="history"]');

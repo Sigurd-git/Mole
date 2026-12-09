@@ -47,7 +47,7 @@ cp LICENSE "$resources/LICENSE"
 cp -p mole "$resources/CLI/mole"
 cp -p bin/*.sh "$resources/CLI/bin/"
 
-make release-arm64 release-amd64 BIN_DIR="$stage"
+make release-arm64 release-amd64 BIN_DIR="$stage" STATUS_LDFLAGS="-s -w -X main.processListMode=all"
 for tool in analyze status; do
     xcrun lipo -create "$stage/$tool-darwin-arm64" "$stage/$tool-darwin-amd64" \
         -output "$resources/CLI/bin/$tool-go"
@@ -57,7 +57,7 @@ done
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 for arch in arm64 x86_64; do
     xcrun --sdk macosx swiftc -sdk "$sdk" -target "$arch-apple-macos12.0" -swift-version 5 \
-        -parse-as-library -O desktop/native/CLICommand.swift desktop/native/Desktop.swift -o "$stage/Burrow-$arch"
+        -parse-as-library -O desktop/native/*.swift -o "$stage/Burrow-$arch"
 done
 xcrun lipo -create "$stage/Burrow-arm64" "$stage/Burrow-x86_64" -output "$contents/MacOS/Burrow"
 

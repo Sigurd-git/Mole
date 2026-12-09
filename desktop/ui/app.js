@@ -11,7 +11,7 @@ const state = {
   samples: [],
   processSort: "cpu",
   processAscending: false,
-  showProcesses: false,
+  processLimit: 10,
   scan: null,
   scanStack: [],
   scanJob: null,
@@ -24,7 +24,9 @@ const state = {
   loadingHistory: false,
   preview: null,
   previewJob: null,
-  terminalPending: false
+  maintenancePending: false,
+  uninstall: null,
+  uninstallBusy: false
 };
 
 document.documentElement.lang = locale;
@@ -127,8 +129,6 @@ function updateHeaderActions() {
   $("choose-folder").hidden = state.page !== "storage";
   $("choose-folder").disabled = !!state.scanJob || state.folderPickerOpen;
   $("choose-first-folder").disabled = $("choose-folder").disabled;
-  $("open-uninstall").hidden = state.page !== "apps";
-  $("open-uninstall").disabled = state.terminalPending;
   $("refresh").hidden = state.page === "maintenance" || (state.page === "storage" && !state.scan);
   $("refresh").disabled = (state.page === "storage" && !!state.scanJob) ||
     (state.page === "apps" && state.loadingApps) || (state.page === "history" && state.loadingHistory);
@@ -179,7 +179,6 @@ async function syncWatch() {
 }
 
 function statusError(message) {
-  state.watching = false;
   setConnection("disconnected");
   $("overview").dataset.state = "error";
   notice("overview", message, "error");
@@ -301,7 +300,7 @@ function renderProcesses() {
   }
   const direction = state.processAscending ? 1 : -1;
   list.sort((a, b) => direction * (value(a) - value(b)));
-  const rows = list.slice(0, state.showProcesses ? list.length : 5).map(process => {
+  const rows = list.slice(0, state.processLimit).map(process => {
     const row = element("tr");
     row.append(cellName(process.name || String(process.pid), "", null),
       element("td", "number", percent(process.cpu)),
@@ -313,8 +312,8 @@ function renderProcesses() {
   $("process-empty").hidden = rows.length !== 0;
   $("process-empty").textContent = t(state.snapshot ? "noProcesses" : "waitingForStatus");
   $("process-note").textContent = t(state.snapshot?.process_stale ? "staleProcesses" : "processDescription");
-  $("show-processes").hidden = list.length <= 5;
-  $("show-processes").textContent = t(state.showProcesses ? "showLess" : "showMore");
+  $("process-footer").hidden = list.length <= state.processLimit;
+  $("overview").dataset.processCount = String(list.length);
   for (const sort of ["cpu", "memory"]) {
     const header = $("sort-process-" + sort);
     if (sort === state.processSort) header.setAttribute("aria-sort", state.processAscending ? "ascending" : "descending");
@@ -506,6 +505,12 @@ function renderApps() {
     const control = button(t("reveal"), () => reveal(app.path, "apps"));
     control.setAttribute("aria-label", control.textContent + " " + app.name);
     action.append(control);
+    if (app.bundle_id && app.bundle_id !== "io.github.sigurd-git.burrow") {
+      const remove = button(t("uninstall"), () => selectUninstall(app));
+      remove.setAttribute("aria-label", remove.textContent + " " + app.name);
+      remove.dataset.uninstallPath = app.path;
+      action.append(remove);
+    }
     row.append(cellName(app.name, app.bundle_id || app.path, null),
       element("td", "", app.source === "App" ? t("nativeApp") : app.source),
       element("td", "number", app.size || t("unknown")), action);
@@ -537,23 +542,26 @@ function renderPreviewFacts({ kind, output }) {
 }
 
 function renderPreview() {
-  for (const el of document.querySelectorAll("[data-preview]")) el.disabled = !!state.previewJob;
-  for (const el of document.querySelectorAll("[data-terminal]")) {
-    el.hidden = state.preview?.kind !== el.dataset.terminal;
-    el.disabled = !!state.previewJob || state.terminalPending;
+  for (const el of document.querySelectorAll("[data-preview]")) el.disabled = !!state.previewJob || state.maintenancePending;
+  for (const el of document.querySelectorAll("[data-run-maintenance]")) {
+    el.hidden = state.preview?.kind !== el.dataset.runMaintenance || !!state.preview?.executed;
+    el.disabled = !!state.previewJob || state.maintenancePending;
   }
   $("preview-results").hidden = !state.preview;
   $("copy-preview").textContent = t("copy");
   if (state.preview) {
-    $("preview-title").textContent = t(state.preview.kind + "Preview");
-    $("preview-summary").textContent = t("previewCompleted");
-    renderPreviewFacts(state.preview);
+    $("preview-title").textContent = t(state.preview.executed ? "maintenanceResult" : state.preview.kind + "Preview");
+    $("preview-summary").textContent = t(state.preview.executed
+      ? (state.preview.ok ? "maintenanceDone" : "maintenanceFailed") : "previewCompleted");
+    if (state.preview.executed) $("preview-facts").hidden = true;
+    else renderPreviewFacts(state.preview);
+    $("copy-preview").hidden = !!state.preview.executed;
     $("preview-output").textContent = state.preview.output;
   }
 }
 
 async function preview(kind) {
-  if (state.previewJob || state.terminalPending) return;
+  if (state.previewJob || state.maintenancePending) return;
   const job = { cancelled: false };
   state.previewJob = job;
   state.preview = null;
@@ -591,19 +599,124 @@ async function stopPreview() {
   finally { $("stop-preview").disabled = false; }
 }
 
-async function terminal(kind, page) {
-  if (state.terminalPending) return;
-  state.terminalPending = true;
-  updateHeaderActions();
+async function runMaintenance(kind) {
+  if (state.maintenancePending || state.preview?.kind !== kind) return;
+  state.maintenancePending = true;
   renderPreview();
+  notice("maintenance", t("maintenanceRunning"), "working");
+  $("stop-preview").hidden = true;
   try {
-    if (await request("terminal", { kind })) notice(page, t("terminalOpened"));
+    const result = await request("runMaintenance", { kind });
+    if (result === false) {
+      notice("maintenance");
+      return;
+    }
+    state.preview = { kind, output: plainTranscript(result.output), executed: true, ok: result.ok };
+    $("maintenance").dataset.state = "result";
+    notice("maintenance", result.ok ? t("maintenanceDone") : t("maintenanceFailed") + " " + result.message,
+      result.ok ? "info" : "error");
   } catch (error) {
-    notice(page, errorText(error), "error");
+    state.preview = null;
+    notice("maintenance", t("maintenanceFailed") + " · " + errorText(error), "error");
   } finally {
-    state.terminalPending = false;
-    updateHeaderActions();
+    state.maintenancePending = false;
     renderPreview();
+  }
+}
+
+function renderUninstall() {
+  const app = state.uninstall;
+  $("uninstall-review").hidden = !app;
+  if (!app) return;
+  $("uninstall-review").dataset.state = app.phase;
+  $("uninstall-title").textContent = app.name;
+  $("uninstall-path").textContent = app.path;
+  $("uninstall-keep-data").disabled = state.uninstallBusy || app.phase === "done";
+  $("uninstall-scan").disabled = state.uninstallBusy || app.phase === "ready";
+  $("uninstall-scan").hidden = app.phase === "done";
+  $("uninstall-confirm").hidden = app.phase !== "ready";
+  $("uninstall-confirm").disabled = state.uninstallBusy;
+  $("uninstall-close").disabled = state.uninstallBusy;
+  $("uninstall-close").textContent = t(app.phase === "done" ? "close" : "cancel");
+  $("uninstall-status").textContent = app.message;
+  $("uninstall-output").hidden = !app.output;
+  $("uninstall-output").textContent = app.output || "";
+}
+
+async function closeUninstall() {
+  if (state.uninstallBusy) return;
+  if (state.uninstall?.phase === "ready") {
+    await request("uninstallCancel");
+  }
+  state.uninstall = null;
+  renderUninstall();
+}
+
+async function selectUninstall(app) {
+  if (state.uninstallBusy) return;
+  try { await closeUninstall(); }
+  catch (error) { notice("apps", errorText(error), "error"); return; }
+  state.uninstall = { ...app, phase: "idle", output: "", message: t("uninstallLimited") };
+  $("uninstall-keep-data").checked = true;
+  renderUninstall();
+  $("uninstall-scan").focus();
+}
+
+async function reviewUninstall() {
+  const app = state.uninstall;
+  if (!app || state.uninstallBusy || app.phase === "ready") return;
+  state.uninstallBusy = true;
+  app.phase = "loading";
+  app.message = t("uninstallWorking");
+  renderUninstall();
+  try {
+    app.output = plainTranscript(await request("uninstallPreview", {
+      path: app.path, bundleID: app.bundle_id, keepData: $("uninstall-keep-data").checked
+    }));
+    app.phase = "ready";
+    app.message = t("uninstallReady");
+  } catch (error) {
+    app.phase = "error";
+    app.output = errorText(error);
+    app.message = t("uninstallError");
+  } finally {
+    state.uninstallBusy = false;
+    renderUninstall();
+  }
+}
+
+async function resetUninstallReview() {
+  const app = state.uninstall;
+  if (app?.phase !== "ready" || state.uninstallBusy) return;
+  state.uninstallBusy = true;
+  try {
+    await request("uninstallCancel");
+    app.phase = "idle";
+    app.output = "";
+    app.message = t("uninstallLimited");
+  } catch (error) { app.message = errorText(error); }
+  finally { state.uninstallBusy = false; renderUninstall(); }
+}
+
+async function confirmUninstall() {
+  const app = state.uninstall;
+  if (app?.phase !== "ready" || state.uninstallBusy) return;
+  state.uninstallBusy = true;
+  renderUninstall();
+  try {
+    const result = await request("uninstallConfirm");
+    if (result === false) return;
+    app.phase = "done";
+    app.output = plainTranscript(result);
+    app.message = t("uninstallDone");
+    await loadApps();
+  } catch (error) {
+    app.phase = "error";
+    app.output = errorText(error);
+    app.message = t("uninstallError");
+  } finally {
+    state.uninstallBusy = false;
+    renderUninstall();
   }
 }
 
@@ -665,11 +778,9 @@ async function loadHistory() {
 
 async function refresh() {
   if (state.page === "overview") {
-    if (state.watching) {
-      state.watching = false;
-      try { await request("watchStop"); } catch {}
-    }
-    syncWatch();
+    state.watching = true;
+    try { await request("watchRefresh"); }
+    catch (error) { statusError(errorText(error)); }
   } else if (state.page === "storage") {
     if (state.scan) scan(state.scan.path, "reload");
   } else if (state.page === "apps") loadApps();
@@ -678,7 +789,11 @@ async function refresh() {
 
 for (const el of document.querySelectorAll("[data-page]")) el.addEventListener("click", () => navigate(el.dataset.page));
 for (const el of document.querySelectorAll("[data-preview]")) el.addEventListener("click", () => preview(el.dataset.preview));
-for (const el of document.querySelectorAll("[data-terminal]")) el.addEventListener("click", () => terminal(el.dataset.terminal, "maintenance"));
+for (const el of document.querySelectorAll("[data-run-maintenance]")) el.addEventListener("click", () => runMaintenance(el.dataset.runMaintenance));
+$("uninstall-close").addEventListener("click", () => closeUninstall().catch(error => notice("apps", errorText(error), "error")));
+$("uninstall-scan").addEventListener("click", reviewUninstall);
+$("uninstall-keep-data").addEventListener("change", resetUninstallReview);
+$("uninstall-confirm").addEventListener("click", confirmUninstall);
 for (const el of document.querySelectorAll("[data-process-sort]")) el.addEventListener("click", () => {
   const sort = el.dataset.processSort;
   state.processAscending = state.processSort === sort ? !state.processAscending : false;
@@ -686,7 +801,7 @@ for (const el of document.querySelectorAll("[data-process-sort]")) el.addEventLi
   renderProcesses();
 });
 $("show-processes").addEventListener("click", () => {
-  state.showProcesses = !state.showProcesses;
+  state.processLimit += 10;
   renderProcesses();
 });
 $("choose-folder").addEventListener("click", pickFolder);
@@ -698,7 +813,6 @@ $("view-entries").addEventListener("click", () => { resetStorageList(); renderSt
 $("view-largest").addEventListener("click", () => { state.largest = true; state.entryLimit = 60; renderStorage(); });
 $("show-entries").addEventListener("click", () => { state.entryLimit += 60; renderStorage(); });
 $("refresh").addEventListener("click", refresh);
-$("open-uninstall").addEventListener("click", () => terminal("uninstall", "apps"));
 $("app-search").addEventListener("input", renderApps);
 $("app-sort").addEventListener("change", renderApps);
 $("stop-preview").addEventListener("click", stopPreview);

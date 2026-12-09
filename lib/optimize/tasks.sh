@@ -2089,7 +2089,7 @@ _login_item_app_exists() {
     #    make changes" admin-password dialog, so without an active sudo
     #    session this fallback is skipped rather than prompting.
     local btm_path=""
-    if [[ "${MOLE_TEST_MODE:-0}" != "1" && "${MOLE_TEST_NO_AUTH:-0}" != "1" ]]; then
+    if [[ "${MOLE_TEST_MODE:-0}" != "1" && "${MOLE_TEST_NO_AUTH:-0}" != "1" && "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]]; then
         local sudo_ready_rc=0
         probe_timeout=$(_mole_timeout_with_deadline \
             "$MOLE_TIMEOUT_QUICK_DETECT_SEC" "$deadline_seconds") || return $?

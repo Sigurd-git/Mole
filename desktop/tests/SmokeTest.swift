@@ -5,15 +5,18 @@ import WebKit
 @MainActor
 final class DesktopSmokeTest {
     let fixture: URL
+    let uninstallFixture: URL
+    var checkStatusMenu: (() -> Bool)?
     private let script: URL
     private let output: URL
     private var started = false
 
     init?(arguments: [String]) {
-        guard arguments.count == 5, arguments[1] == "--smoke-test" else { return nil }
+        guard arguments.count == 6, arguments[1] == "--smoke-test" else { return nil }
         fixture = URL(fileURLWithPath: arguments[2], isDirectory: true)
         script = URL(fileURLWithPath: arguments[3])
         output = URL(fileURLWithPath: arguments[4], isDirectory: true)
+        uninstallFixture = URL(fileURLWithPath: arguments[5], isDirectory: true)
     }
 
     func start(in webView: WKWebView) {
@@ -21,11 +24,15 @@ final class DesktopSmokeTest {
         started = true
         do {
             let source = try String(contentsOf: script, encoding: .utf8)
-            webView.callAsyncJavaScript(source, arguments: ["fixture": fixture.path], in: nil, in: .page) { result in
+            webView.callAsyncJavaScript(source, arguments: ["fixture": fixture.path, "uninstallFixture": uninstallFixture.path], in: nil, in: .page) { result in
                 switch result {
                 case .success(let value):
                     guard let report = value as? String else {
                         self.fail("Smoke script did not return a test report.")
+                        return
+                    }
+                    guard self.checkStatusMenu?() == true else {
+                        self.fail("The menu bar did not open its sampled popover.")
                         return
                     }
                     self.captureReport(report, webView: webView)

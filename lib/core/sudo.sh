@@ -101,6 +101,7 @@ _request_password() {
 }
 
 request_sudo_access() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     local prompt_msg="${1:-Admin access required}"
 
     # Tests must never trigger real password or Touch ID prompts.
@@ -200,6 +201,7 @@ request_sudo_access() {
 }
 
 request_sudo_access_with_password() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     local password="$1"
     local prompt_msg="${2:-Admin access required}"
 
@@ -283,6 +285,7 @@ _stop_sudo_keepalive() {
 
 # Check if sudo session is active
 has_sudo_session() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     if [[ "${MOLE_TEST_MODE:-0}" == "1" || "${MOLE_TEST_NO_AUTH:-0}" == "1" ]]; then
         return 1
     fi
@@ -291,6 +294,7 @@ has_sudo_session() {
 }
 
 adopt_sudo_session() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     if [[ "${MOLE_TEST_MODE:-0}" == "1" || "${MOLE_TEST_NO_AUTH:-0}" == "1" ]]; then
         MOLE_SUDO_ESTABLISHED="false"
         return 1

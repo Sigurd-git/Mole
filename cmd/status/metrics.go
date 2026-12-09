@@ -563,6 +563,9 @@ func collectProcessesInto(collected *collectedMetrics) error {
 	return nil
 }
 
+// Only the status binary bundled with Burrow opts into the full process list.
+var processListMode string
+
 func (c *Collector) snapshotFromMetrics(now time.Time, hostInfo *host.InfoStat, collected collectedMetrics) MetricsSnapshot {
 	hwInfo := c.hardwareForSnapshot()
 
@@ -582,7 +585,16 @@ func (c *Collector) snapshotFromMetrics(now time.Time, hostInfo *host.InfoStat, 
 	var zombieParents []ZombieParent
 	var zombieParentsComplete *bool
 	if collected.hasProcesses {
-		topProcs = topProcesses(collected.allProcs, 5)
+		limit := 5
+		if processListMode == "all" {
+			limit = len(collected.allProcs)
+		}
+		topProcs = topProcesses(collected.allProcs, limit)
+		if processListMode == "all" {
+			for index := range topProcs {
+				topProcs[index].Command = ""
+			}
+		}
 		processTime := now
 		stale := false
 		processCollectedAt = &processTime

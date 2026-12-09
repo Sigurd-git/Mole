@@ -8,13 +8,12 @@ func localized(_ english: String, _ chinese: String) -> String {
 @MainActor
 private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private enum Maintenance: String {
-        case clean, optimize, uninstall
+        case clean, optimize
 
         var title: String {
             switch self {
-            case .clean: return localized("Start cleanup in Terminal?", "在终端开始清理？")
-            case .optimize: return localized("Start optimization in Terminal?", "在终端开始优化？")
-            case .uninstall: return localized("Open the uninstall selector in Terminal?", "打开终端的卸载选择器？")
+            case .clean: return localized("Run cleanup?", "开始清理？")
+            case .optimize: return localized("Run optimization?", "开始优化？")
             }
         }
 
@@ -22,18 +21,13 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             switch self {
             case .clean:
                 return localized(
-                    "Mole will scan again and clean supported user caches. System-level cleanup may prompt for administrator access in Terminal.",
-                    "Mole 会重新扫描并清理支持的用户缓存。系统级清理可能会在终端中请求管理员权限。"
+                    "Burrow will scan again and clean supported user files. Administrator-only tasks are skipped. Removing caches cannot be undone.",
+                    "Burrow 会重新扫描并清理支持的用户文件，跳过仅管理员可执行的项目。清除缓存无法撤销。"
                 )
             case .optimize:
                 return localized(
-                    "Mole will recheck available maintenance tasks and request administrator access in Terminal when needed.",
-                    "Mole 会重新检查可执行的维护任务，并在需要时通过终端请求管理员权限。"
-                )
-            case .uninstall:
-                return localized(
-                    "Choose the apps and review their data in Terminal. Mole asks for confirmation before removing them.",
-                    "在终端中选择应用并查看相关数据。Mole 会在移除之前要求确认。"
+                    "Burrow will recheck available maintenance tasks and skip those that require administrator access.",
+                    "Burrow 会重新检查维护项目，并跳过需要管理员权限的项目。"
                 )
             }
         }
@@ -44,6 +38,11 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     private let cli: URL
     private var jobs: [String: CLICommand] = [:]
     private var watchWanted = false
+    private var webWatching = false
+    private var latestStatus: String?
+    private var retry: DispatchWorkItem?
+    var statusChanged: ((String?) -> Void)?
+    private var uninstall: DesktopUninstall?
     private var lastPreview: (kind: Maintenance, output: String)?
     private var panelPending = false
     weak var webView: WKWebView?
@@ -53,7 +52,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     var smoke: DesktopSmokeTest?
     #endif
 
-    var isRunning: Bool { !jobs.isEmpty }
+    var isRunning: Bool { !jobs.isEmpty || uninstall != nil }
 
     init(entry: URL, cli: URL) {
         self.entry = entry.standardizedFileURL
@@ -74,12 +73,16 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
 
         switch operation {
         case "watchStart":
-            watchWanted = true
-            startWatch()
+            webWatching = true
             reply(true, nil)
+            if let latestStatus { emit("burrow:status", text: latestStatus) }
         case "watchStop":
-            watchWanted = false
-            jobs["watch"]?.cancel()
+            webWatching = false
+            reply(true, nil)
+        case "watchRefresh":
+            webWatching = true
+            if let command = jobs["watch"] { command.cancel() }
+            else { startMonitoring() }
             reply(true, nil)
         case "chooseFolder":
             chooseFolder(reply)
@@ -94,7 +97,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         case "history":
             run("history", ["history", "--json", "--limit", "40"], deadline: 20, reply: reply)
         case "preview":
-            guard let kind = maintenance(body["kind"]), kind != .uninstall else {
+            guard let kind = maintenance(body["kind"]) else {
                 reply(nil, localized("Invalid preview.", "预览请求无效。"))
                 return
             }
@@ -111,14 +114,33 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(lastPreview.output, forType: .string)
             reply(true, nil)
-        case "terminal":
-            guard let kind = maintenance(body["kind"]),
-                  kind == .uninstall || lastPreview?.kind == kind
-            else {
+        case "runMaintenance":
+            guard let kind = maintenance(body["kind"]), lastPreview?.kind == kind,
+                  uninstall == nil, jobs["maintenance"] == nil else {
                 reply(nil, localized("Complete a preview before continuing.", "请先完成预览。"))
                 return
             }
-            confirmTerminal(kind, reply: reply)
+            confirm(title: kind.title, explanation: kind.explanation, action: localized("Run", "执行"), reply: reply) {
+                self.lastPreview = nil
+                self.run("maintenance", [kind.rawValue], deadline: 240, reportResult: true, reply: reply)
+            }
+        case "uninstallPreview":
+            beginUninstall(body, reply: reply)
+        case "uninstallCancel":
+            if let uninstall { uninstall.cancel(reply) }
+            else { reply(true, nil) }
+        case "uninstallConfirm":
+            guard let uninstall, !uninstall.confirmed else {
+                reply(nil, localized("This review is no longer available.", "此卸载预览已失效。"))
+                return
+            }
+            confirm(title: localized("Move this application to the Trash?", "将此应用移到废纸篓？"),
+                    explanation: uninstall.path + "\n\n" + localized(
+                        "The app and the files listed for removal will be processed by Mole.",
+                        "Mole 将处理此应用及预览中列出的待移除文件。"
+                    ), action: localized("Move to Trash", "移到废纸篓"), fixturePath: uninstall.path, reply: reply) {
+                uninstall.confirm(reply)
+            }
         case "reveal":
             guard let item = fileURL(body["path"]) else {
                 reply(nil, localized("This item is no longer available.", "此项目已无法访问。"))
@@ -150,13 +172,16 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        stopJobs()
+        webWatching = false
+        uninstall?.cancel()
         lastPreview = nil
         webView.reload()
     }
 
     func stopJobs() {
         watchWanted = false
+        retry?.cancel()
+        uninstall?.stop()
         for command in jobs.values { command.cancel() }
     }
 
@@ -198,7 +223,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
     }
 
-    private func run(_ name: String, _ arguments: [String], deadline: TimeInterval, reply: @escaping Reply) {
+    private func run(_ name: String, _ arguments: [String], deadline: TimeInterval, reportResult: Bool = false, reply: @escaping Reply) {
         guard jobs[name] == nil else {
             reply(nil, localized("This operation is already running.", "此操作正在运行。"))
             return
@@ -210,7 +235,10 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             }
             #endif
             self?.jobs[name] = nil
-            if let failure = result.failure {
+            if reportResult {
+                let ok = result.status == 0 && result.failure == nil
+                reply(["ok": ok, "output": result.stdout + "\n" + result.stderr, "message": result.failure ?? ""], nil)
+            } else if let failure = result.failure {
                 reply(nil, failure)
             } else if result.status != 0 {
                 reply(nil, Self.diagnostic(result))
@@ -226,8 +254,14 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
     }
 
+    func startMonitoring() {
+        watchWanted = true
+        retry?.cancel()
+        startWatch()
+    }
+
     private func startWatch() {
-        guard jobs["watch"] == nil else { return }
+        guard watchWanted, jobs["watch"] == nil else { return }
         let command = CLICommand(deadline: 35) { [weak self] result in
             guard let self else { return }
             let cancelled = self.jobs["watch"]?.cancelled == true
@@ -236,20 +270,29 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             if cancelled {
                 self.startWatch()
             } else {
-                self.watchWanted = false
-                self.emit("burrow:status-error", text: result.failure ?? Self.diagnostic(result))
+                self.watchFailed(result.failure ?? Self.diagnostic(result))
             }
         }
         do {
             try command.start(executable: cli, arguments: ["status", "--watch", "--interval", "4s"]) { [weak self] line in
                 guard let self, self.watchWanted else { return }
-                self.emit("burrow:status", text: line)
+                self.latestStatus = line
+                self.statusChanged?(line)
+                if self.webWatching { self.emit("burrow:status", text: line) }
             }
             jobs["watch"] = command
         } catch {
-            watchWanted = false
-            emit("burrow:status-error", text: error.localizedDescription)
+            watchFailed(error.localizedDescription)
         }
+    }
+
+    private func watchFailed(_ message: String) {
+        latestStatus = nil
+        statusChanged?(nil)
+        if webWatching { emit("burrow:status-error", text: message) }
+        let retry = DispatchWorkItem { [weak self] in self?.startWatch() }
+        self.retry = retry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: retry)
     }
 
     private func emit(_ event: String, text: String) {
@@ -267,68 +310,49 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         return localized("Mole exited with status ", "Mole 的退出状态为 ") + String(result.status) + "." + suffix
     }
 
-    private func confirmTerminal(_ kind: Maintenance, reply: @escaping Reply) {
+    private func beginUninstall(_ body: [String: Any], reply: @escaping Reply) {
+        guard uninstall == nil, jobs["maintenance"] == nil,
+              let path = fileURL(body["path"])?.path, path.lowercased().hasSuffix(".app"),
+              let bundleID = body["bundleID"] as? String, !bundleID.isEmpty,
+              bundleID != Bundle.main.bundleIdentifier, path != Bundle.main.bundlePath else {
+            reply(nil, localized("This application cannot be uninstalled here.", "此应用无法在这里卸载。"))
+            return
+        }
+        let session = DesktopUninstall(path: path)
+        do {
+            try session.start(cli: cli, bundleID: bundleID, keepData: body["keepData"] as? Bool == true, reply: reply) {
+                [weak self] in self?.uninstall = nil
+            }
+            uninstall = session
+        } catch {
+            reply(nil, error.localizedDescription)
+        }
+    }
+
+    private func confirm(title: String, explanation: String, action: String, fixturePath: String? = nil,
+                         reply: @escaping Reply, run: @escaping () -> Void) {
         guard let window, !panelPending else {
             reply(nil, localized("Another dialog is already open.", "已有对话框打开。"))
             return
         }
         panelPending = true
         let alert = NSAlert()
-        alert.alertStyle = kind == .uninstall ? .informational : .warning
-        alert.messageText = kind.title
-        alert.informativeText = kind.explanation
-        alert.addButton(withTitle: localized("Open Terminal", "打开终端")).keyEquivalent = ""
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = explanation
+        alert.addButton(withTitle: action).keyEquivalent = ""
         alert.addButton(withTitle: localized("Cancel", "取消")).keyEquivalent = "\r"
         alert.beginSheetModal(for: window) { response in
             self.panelPending = false
-            if response == .alertFirstButtonReturn { self.openTerminal(kind, reply: reply) }
+            if response == .alertFirstButtonReturn { run() }
             else { reply(false, nil) }
         }
-    }
-
-    private func shellQuote(_ value: String) -> String {
-        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
-    private func openTerminal(_ kind: Maintenance, reply: @escaping Reply) {
-        let files = FileManager.default
-        let directory = files.temporaryDirectory.appendingPathComponent("burrow-terminal-" + UUID().uuidString, isDirectory: true)
-        let launcher = directory.appendingPathComponent("Burrow.command")
-        do {
-            try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        } catch {
-            reply(nil, error.localizedDescription)
-            return
+        #if BURROW_SMOKE_TEST
+        if let smoke {
+            let confirmFixture = fixturePath == smoke.uninstallFixture.path && ProcessInfo.processInfo.environment["MOLE_TEST_NO_AUTH"] == "1"
+            DispatchQueue.main.async { alert.buttons[confirmFixture ? 0 : 1].performClick(nil) }
         }
-        do {
-            let script = """
-            #!/bin/bash
-            /bin/rm -f -- "$0"
-            /bin/rmdir -- \(shellQuote(directory.path))
-            exec \(shellQuote(cli.path)) \(shellQuote(kind.rawValue))
-
-            """
-            try script.write(to: launcher, atomically: true, encoding: .utf8)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: launcher.path)
-        } catch {
-            try? files.removeItem(at: launcher)
-            try? files.removeItem(at: directory)
-            reply(nil, error.localizedDescription)
-            return
-        }
-
-        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app", isDirectory: true)
-        NSWorkspace.shared.open([launcher], withApplicationAt: terminal, configuration: .init()) { _, error in
-            DispatchQueue.main.async {
-                if let error {
-                    try? files.removeItem(at: launcher)
-                    try? files.removeItem(at: directory)
-                    reply(nil, error.localizedDescription)
-                } else {
-                    reply(true, nil)
-                }
-            }
-        }
+        #endif
     }
 }
 
@@ -336,6 +360,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
 private final class DesktopDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private var bridge: DesktopBridge?
+    private var statusMenu: StatusMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let resources = Bundle.main.resourceURL else {
@@ -353,6 +378,9 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let bridge = DesktopBridge(entry: entry, cli: cli)
+        let statusMenu = StatusMenu { [weak self] in self?.showWindow() }
+        self.statusMenu = statusMenu
+        bridge.statusChanged = { [weak statusMenu] in statusMenu?.update($0) }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "burrow")
@@ -377,6 +405,7 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
         if let smoke = DesktopSmokeTest(arguments: CommandLine.arguments) {
             bridge.chosenFixture = smoke.fixture
             bridge.smoke = smoke
+            smoke.checkStatusMenu = { [weak statusMenu] in statusMenu?.testPopover() == true }
         } else {
             window.setFrameAutosaveName("Burrow Main Window")
         }
@@ -392,9 +421,20 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         webView.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
+        bridge.startMonitoring()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    private func showWindow() {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showWindow()
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let bridge, bridge.isRunning else { return .terminateNow }

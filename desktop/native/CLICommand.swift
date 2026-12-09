@@ -94,13 +94,13 @@ final class CLICommand {
         self.completion = completion
     }
 
-    func start(executable: URL, arguments: [String], onLine: ((String) -> Void)? = nil) throws {
+    func start(executable: URL, arguments: [String], input: Pipe? = nil, onLine: ((String) -> Void)? = nil) throws {
         let out = Pipe()
         let err = Pipe()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = (input as Any?) ?? FileHandle.nullDevice
         process.standardOutput = out
         process.standardError = err
 
@@ -109,6 +109,9 @@ final class CLICommand {
         environment["TERM"] = "dumb"
         environment["NO_COLOR"] = "1"
         environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
+        environment["MOLE_DESKTOP_USER_SCOPE"] = "1"
+        environment.removeValue(forKey: "MOLE_DRY_RUN")
+        environment.removeValue(forKey: "MOLE_DELETE_MODE")
         environment.removeValue(forKey: "BASH_ENV")
         environment.removeValue(forKey: "ENV")
         process.environment = environment

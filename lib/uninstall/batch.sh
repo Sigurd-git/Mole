@@ -2686,6 +2686,20 @@ _batch_preview_and_confirm() {
             removal_note+=" ${YELLOW}[Running]${NC}"
         fi
 
+        # Burrow renders this exact review before it can answer on the same
+        # subprocess pipe. EOF, a timeout, and malformed replies never consent.
+        if [[ -n "${desktop_review_nonce:-}" ]]; then
+            if [[ ${#sudo_apps[@]} -gt 0 || ${#brew_cask_apps[@]} -gt 0 ]]; then
+                log_error "This application requires administrator or Homebrew access. No files were removed."
+                return 3
+            fi
+            printf '%s\n' "BURROW_UNINSTALL_READY $desktop_review_nonce"
+            local desktop_answer=""
+            IFS= read -r -t 300 desktop_answer &&
+                [[ "$desktop_answer" == "confirm $desktop_review_nonce" ]] || return 2
+            break
+        fi
+
         # A read from a non-terminal fails and used to become an empty key,
         # which the case below treats as Enter: a script or agent could confirm
         # an uninstall nobody reviewed. Only a real terminal may answer; tests

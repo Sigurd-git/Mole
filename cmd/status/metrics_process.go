@@ -224,6 +224,11 @@ func topProcesses(processes []ProcessInfo, limit int) []ProcessInfo {
 	if limit <= 0 || len(processes) == 0 {
 		return nil
 	}
+	if limit >= len(processes) {
+		top := slices.Clone(processes)
+		sort.Slice(top, func(i, j int) bool { return processRanksBefore(top[i], top[j]) })
+		return top
+	}
 
 	h := &processHeap{}
 	heap.Init(h)

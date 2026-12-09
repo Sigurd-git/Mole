@@ -322,3 +322,9 @@ input::placeholder { color: var(--muted); opacity: 1; }
   .metric-value { font-size: 22px; }
   .table-tools { align-items: flex-start; flex-direction: column; }
 }
+
+.review-controls, .review-status { padding: 0 18px 10px; }
+.review-status { color: var(--muted); font-size: 12px; }
+.review-controls label { display: flex; align-items: center; gap: 6px; }
+.danger-button { color: var(--danger); background: var(--danger-bg); }
+.row-action .row-link + .row-link { margin-inline-start: 10px; }

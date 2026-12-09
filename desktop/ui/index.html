@@ -31,7 +31,6 @@
         <div><h1 id="page-title" tabindex="-1" data-text="overview"></h1><p id="page-description" data-text="overviewDescription"></p></div>
         <div id="header-actions" class="action-row">
           <button class="button" id="choose-folder" hidden><span class="icon icon-folder" aria-hidden="true"></span><span data-text="chooseFolder"></span></button>
-          <button class="button" id="open-uninstall" hidden><span class="icon icon-terminal" aria-hidden="true"></span><span data-text="uninstall"></span></button>
           <button class="button" id="refresh"><span class="icon icon-refresh" aria-hidden="true"></span><span data-text="refresh"></span></button>
         </div>
       </header>
@@ -75,12 +74,13 @@
           </article>
         </div>
         <article class="surface table-card">
-          <header class="section-header"><div><h2 data-text="processes"></h2><p id="process-note" data-text="processDescription"></p></div><button class="button small" id="show-processes" hidden data-text="showMore"></button></header>
+          <header class="section-header"><div><h2 data-text="processes"></h2><p id="process-note" data-text="processDescription"></p></div></header>
           <table class="data-table">
             <thead><tr><th scope="col" data-text="name"></th><th scope="col" class="number" id="sort-process-cpu"><button class="sort-button" data-process-sort="cpu">CPU <span aria-hidden="true"></span></button></th><th scope="col" class="number" id="sort-process-memory"><button class="sort-button" data-process-sort="memory"><span data-text="memory"></span> <span aria-hidden="true"></span></button></th><th scope="col" class="number">PID</th></tr></thead>
             <tbody id="process-rows"></tbody>
           </table>
           <p class="table-empty" id="process-empty" data-text="waitingForStatus"></p>
+          <footer class="table-footer" id="process-footer" hidden><button class="button small" id="show-processes" data-text="showTenMore"></button></footer>
         </article>
       </section>
 
@@ -108,6 +108,19 @@
 
       <section class="page" id="apps" data-state="idle" hidden>
         <div class="notice" id="apps-notice" role="status" hidden><span></span></div>
+        <article class="surface transcript" id="uninstall-review" data-state="idle" hidden>
+          <header class="section-header">
+            <div><h2 id="uninstall-title"></h2><p id="uninstall-path"></p></div>
+            <button class="button small" id="uninstall-close" data-text="cancel"></button>
+          </header>
+          <div class="review-controls action-row">
+            <label><input type="checkbox" id="uninstall-keep-data" checked> <span data-text="keepAppData"></span></label>
+            <button class="button" id="uninstall-scan" data-text="reviewUninstall"></button>
+            <button class="button danger-button" id="uninstall-confirm" data-text="moveToTrash" hidden></button>
+          </div>
+          <p class="review-status" id="uninstall-status" role="status"></p>
+          <pre id="uninstall-output" tabindex="0" data-label="previewLog" hidden></pre>
+        </article>
         <article class="surface table-card">
           <header class="section-header table-tools"><div><h2 data-text="installedApps"></h2><p id="app-count"></p></div><div class="action-row">
             <input id="app-search" type="search" data-label="searchApps" data-placeholder="searchApps">
@@ -123,12 +136,12 @@
           <article class="surface maintenance-card" id="clean-card">
             <span class="metric-icon processor"><span class="icon icon-maintenance" aria-hidden="true"></span></span>
             <h2 data-text="clean"></h2><p data-text="cleanDescription"></p>
-            <div class="action-row"><button class="button primary" data-preview="clean" data-text="previewClean"></button><button class="button" data-terminal="clean" data-text="continueInTerminal" hidden></button></div>
+            <div class="action-row"><button class="button primary" data-preview="clean" data-text="previewClean"></button><button class="button" data-run-maintenance="clean" data-text="runMaintenance" hidden></button></div>
           </article>
           <article class="surface maintenance-card" id="optimize-card">
             <span class="metric-icon memory"><span class="icon icon-chip" aria-hidden="true"></span></span>
             <h2 data-text="optimize"></h2><p data-text="optimizeDescription"></p>
-            <div class="action-row"><button class="button primary" data-preview="optimize" data-text="previewOptimize"></button><button class="button" data-terminal="optimize" data-text="continueInTerminal" hidden></button></div>
+            <div class="action-row"><button class="button primary" data-preview="optimize" data-text="previewOptimize"></button><button class="button" data-run-maintenance="optimize" data-text="runMaintenance" hidden></button></div>
           </article>
         </div>
         <div class="notice" id="maintenance-notice" role="status" hidden><span></span><button class="button small" id="stop-preview" data-text="cancel"></button></div>

@@ -1,0 +1,98 @@
+import Foundation
+
+@MainActor
+final class DesktopUninstall {
+    typealias Reply = (Any?, String?) -> Void
+    let path: String
+    private let nonce = UUID().uuidString
+    private let input = Pipe()
+    private var command: CLICommand?
+    private var previewReply: Reply?
+    private var resultReply: Reply?
+    private var cancellationReply: Reply?
+    private var transcript = ""
+    private var ready = false
+    private(set) var confirmed = false
+
+    init(path: String) {
+        self.path = path
+    }
+
+    func start(cli: URL, bundleID: String, keepData: Bool, reply: @escaping Reply,
+               finished: @escaping () -> Void) throws {
+        previewReply = reply
+        let command = CLICommand(deadline: 180) { [weak self] result in
+            guard let self else { return }
+            finished()
+            self.finish(result)
+        }
+        var args = ["uninstall", "--desktop-review=" + nonce]
+        if keepData { args.append("--keep-data") }
+        args += [path, bundleID]
+        try command.start(executable: cli, arguments: args, input: input) { [weak self] line in
+            self?.receive(line)
+        }
+        self.command = command
+    }
+
+    private func receive(_ line: String) {
+        if line == "BURROW_UNINSTALL_READY " + nonce, let reply = previewReply {
+            ready = true
+            previewReply = nil
+            reply(transcript, nil)
+        } else if transcript.utf8.count + line.utf8.count < 1024 * 1024 {
+            transcript += line + "\n"
+        } else if !confirmed {
+            cancel()
+        }
+    }
+
+    func confirm(_ reply: @escaping Reply) {
+        guard ready, !confirmed else {
+            reply(nil, localized("This review is no longer available.", "此卸载预览已失效。"))
+            return
+        }
+        do {
+            try input.fileHandleForWriting.write(contentsOf: Data(("confirm " + nonce + "\n").utf8))
+            confirmed = true
+            resultReply = reply
+            try? input.fileHandleForWriting.close()
+        } catch {
+            reply(nil, error.localizedDescription)
+            cancel()
+        }
+    }
+
+    func cancel(_ reply: Reply? = nil) {
+        guard !confirmed else {
+            reply?(nil, localized("Uninstall is already running.", "卸载正在进行。"))
+            return
+        }
+        cancellationReply = reply
+        stop()
+    }
+
+    func stop() {
+        try? input.fileHandleForWriting.close()
+        command?.cancel()
+    }
+
+    private func finish(_ result: CommandResult) {
+        try? input.fileHandleForWriting.close()
+        let detail = (transcript + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
+        let failure = result.failure ?? String(detail.suffix(2400))
+        if let previewReply {
+            previewReply(nil, failure.isEmpty ? localized("The uninstall review did not complete.", "卸载预览未完成。") : failure)
+        }
+        if let resultReply {
+            let removed = !FileManager.default.fileExists(atPath: path)
+            if result.status == 0, result.failure == nil, removed {
+                resultReply(detail, nil)
+            } else {
+                resultReply(nil, localized("Uninstall did not complete. ", "卸载未完整完成。") + failure)
+            }
+        }
+        cancellationReply?(true, nil)
+        command = nil
+    }
+}
