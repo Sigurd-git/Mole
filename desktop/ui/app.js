@@ -764,7 +764,9 @@ async function confirmUninstall() {
     app.phase = "done";
     app.remaining = result.remaining || [];
     app.message = t("uninstallDone");
-    await loadApps();
+    state.apps = (state.apps || []).filter(item => item.path !== app.path);
+    renderApps();
+    void loadApps();
   } catch (error) {
     app.phase = "error";
     app.message = errorText(error) || t("uninstallError");

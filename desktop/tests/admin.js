@@ -1,13 +1,25 @@
 // Drive the same review, confirmation sheet and retry controls used by the app.
 const find = selector => document.querySelector(selector);
-async function wait(test, description) {
-  const end = Date.now() + 140000;
-  while (Date.now() < end) {
-    const value = test();
-    if (value) return value;
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  throw new Error(description + " · " + find("#uninstall-status").textContent);
+function wait(test, description) {
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(check);
+    const timer = setTimeout(() => {
+      if (check()) return;
+      observer.disconnect();
+      reject(new Error(description + " · " + find("#uninstall-status").textContent));
+    }, 190000);
+    function check() {
+      const value = test();
+      if (value) {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(value);
+      }
+      return value;
+    }
+    observer.observe(document.body, {attributes: true, childList: true, subtree: true});
+    check();
+  });
 }
 find('[data-page="apps"]').click();
 await wait(() => find("#apps").dataset.state === "ready", "application inventory");
