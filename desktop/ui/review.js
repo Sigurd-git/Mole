@@ -6,7 +6,10 @@ const zhGroups = {
   "Virtualization": "虚拟化工具", "Application Support": "应用支持文件", "App leftovers": "应用残留",
   "Device backups & firmware": "设备备份与固件", "Time Machine": "时间机器", "Large files": "大文件",
   "Project artifacts": "项目构建产物", "System": "系统缓存与日志", "Other": "其他",
-  "User app cache": "应用缓存", "User app logs": "应用日志", "Diagnostic reports": "诊断报告"
+  "User app cache": "应用缓存", "User app logs": "应用日志", "Diagnostic reports": "诊断报告",
+  "Crash reporter data": "崩溃报告", "Geod temp files": "定位服务临时文件",
+  "macOS Help system cache": "系统帮助缓存", "Maps geo tile cache": "地图图块缓存",
+  "Apple Media Services cache": "Apple 媒体服务缓存"
 };
 const zhTasks = {
   cache_refresh: "刷新访达缓存", saved_state_cleanup: "清理旧应用状态", fix_broken_configs: "修复损坏的偏好设置",

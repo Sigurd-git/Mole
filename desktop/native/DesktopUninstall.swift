@@ -99,20 +99,52 @@ final class DesktopUninstall {
     private func finish(_ result: CommandResult) {
         try? input.fileHandleForWriting.close()
         let detail = (transcript + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
-        let failure = result.failure ?? (detail.contains("Admin access denied") ?
-            localized("Authorization was cancelled or denied. You can review and try again.", "授权已取消或未通过，可以重新预览后再试。") : String(detail.suffix(1200)))
         if let previewReply {
-            previewReply(nil, failure.isEmpty ? localized("The uninstall review did not complete.", "卸载预览未完成。") : failure)
+            previewReply(nil, result.failure ?? localized(
+                "The app could not be reviewed. Refresh the application list and try again.",
+                "无法完成卸载预览，请刷新应用列表后重试。"))
         }
         if let resultReply {
             let removed = !FileManager.default.fileExists(atPath: path)
             if result.status == 0, result.failure == nil, removed {
-                resultReply(detail, nil)
+                let associated = (groups["related"] ?? []) + (groups["personal"] ?? [])
+                let remaining = associated.filter { FileManager.default.fileExists(atPath: $0) }
+                resultReply(["remaining": remaining], nil)
             } else {
-                resultReply(nil, localized("Uninstall did not complete. ", "卸载未完整完成。") + failure)
+                resultReply(nil, finishMessage(result, detail: detail, removed: removed))
             }
         }
         cancellationReply?(true, nil)
         command = nil
     }
+    private func finishMessage(_ result: CommandResult, detail: String, removed: Bool) -> String {
+        if let range = detail.range(of: #"preserved for recovery at: (/Library/MoleTrashStaging/item\.[A-Za-z0-9]+/item)"#,
+                                    options: .regularExpression),
+           let start = detail[range].firstIndex(of: "/") {
+            return localized("The move was interrupted. The item was preserved at ", "移动中断，项目已保存在 ") + String(detail[start..<range.upperBound])
+        }
+        if let failure = result.failure { return failure }
+        if detail.contains("BURROW_UNINSTALL_ERROR " + nonce + " ticket") {
+            return localized("The administrator grant could not be used for this operation. The app is still installed.",
+                             "本次操作未能使用管理员授权，应用仍在原处。")
+        }
+        if detail.contains("Admin access denied") {
+            return localized("Authorization was cancelled or denied. The app and its data were kept. Review again to retry.",
+                             "授权已取消或未通过。应用和数据已保留，可以重新预览后再试。")
+        }
+        if detail.contains("BURROW_UNINSTALL_ERROR " + nonce + " stage") {
+            return localized("Burrow could not prepare the secure move to the Trash. The app is still installed.",
+                             "无法创建移入废纸篓所需的暂存目录，应用仍在原处。")
+        }
+        if detail.contains("macOS denied Trash access") {
+            return localized("macOS denied access to the Trash. Check Burrow’s access under Privacy & Security.",
+                             "macOS 拒绝了废纸篓访问请求。请在系统设置的「隐私与安全性」中检查 Burrow 的访问权限。")
+        }
+        return removed
+            ? localized("The app is no longer at its original location. Some associated files may remain.",
+                        "应用已移出原位置，部分关联文件可能仍在。")
+            : localized("The app is still installed. Close it if it is running, then refresh and review again.",
+                        "应用仍在原处。如果应用正在运行，请先退出，再刷新列表并重新预览。")
+    }
+
 }

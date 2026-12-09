@@ -1,0 +1,40 @@
+// Drive the same review, confirmation sheet and retry controls used by the app.
+const find = selector => document.querySelector(selector);
+async function wait(test, description) {
+  const end = Date.now() + 140000;
+  while (Date.now() < end) {
+    const value = test();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(description + " · " + find("#uninstall-status").textContent);
+}
+find('[data-page="apps"]').click();
+await wait(() => find("#apps").dataset.state === "ready", "application inventory");
+const search = find("#app-search");
+search.value = uninstallFixture.split("/").pop().replace(/\.app$/, "");
+search.dispatchEvent(new Event("input"));
+const row = await wait(() => [...document.querySelectorAll("[data-uninstall-path]")]
+  .find(el => el.dataset.uninstallPath === uninstallFixture), "protected input method");
+row.click();
+await wait(() => find("#uninstall-review").dataset.state === "idle" && !find("#uninstall-review").hidden, "select app");
+find("#uninstall-keep-data").click();
+async function review() {
+  find("#uninstall-scan").click();
+  await wait(() => find("#uninstall-review").dataset.state === "ready", "structured review");
+  const paths = [...document.querySelectorAll("#uninstall-output .result-line")].map(el => el.textContent);
+  if (paths.filter(path => path === uninstallFixture).length !== 1 ||
+      !paths.some(path => path.includes("/Library/Preferences/org.example.burrow."))) {
+    throw new Error("Expected the bundle exactly once and its selected personal preference: " + JSON.stringify(paths));
+  }
+}
+for (const scenario of ["cancel", "incorrect", "authorize"]) {
+  await review();
+  find("#uninstall-confirm").click();
+  const expected = scenario === "authorize" ? "done" : "error";
+  await wait(() => find("#uninstall-review").dataset.state === expected, scenario);
+  if (expected === "error" && !find("#uninstall-status").textContent.includes("授权已取消或未通过")) {
+    throw new Error("Expected an authorization result: " + find("#uninstall-status").textContent);
+  }
+}
+return JSON.stringify({ok: true, tests: ["cancel", "incorrect", "authorize"]});

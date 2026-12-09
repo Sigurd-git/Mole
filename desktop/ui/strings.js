@@ -26,7 +26,7 @@ const copy = chinese ? {
   previewWorking: "正在生成预览…", previewCancelled: "已取消预览", previewFailed: "预览未完成",
   previewCompleted: "预览已完成。实际执行时 CLI 会重新检查。", cleanPreview: "清理预览", optimizePreview: "优化预览",
   estimatedSpace: "预计可回收", candidateItems: "候选项", plannedTasks: "预计执行任务",
-  copy: "复制输出", copied: "已复制", showTenMore: "再加载 10 个", maintenanceRunning: "正在执行维护…", maintenanceDone: "维护已结束，请查看执行结果。", maintenanceFailed: "维护未完整完成", maintenanceResult: "执行结果", keepAppData: "保留个人应用数据", reviewUninstall: "预览卸载", moveToTrash: "移到废纸篓…", uninstallReady: "请核对待移除文件。更改数据选项后需要重新预览。", uninstallWorking: "正在检查应用及相关文件…", uninstallDone: "已将应用移到废纸篓，请查看详细结果。", uninstallLimited: "当前可卸载无需管理员权限的普通应用。", uninstallError: "卸载未完成", close: "关闭",
+  copy: "复制输出", copied: "已复制", showTenMore: "再加载 10 个", maintenanceRunning: "正在执行维护…", maintenanceDone: "维护已结束，请查看执行结果。", maintenanceFailed: "维护未完整完成", maintenanceResult: "执行结果", keepAppData: "保留个人应用数据", reviewUninstall: "预览卸载", moveToTrash: "移到废纸篓…", uninstallReady: "请核对待移除文件。更改数据选项后需要重新预览。", uninstallWorking: "正在检查应用及相关文件…", uninstallDone: "应用已移到废纸篓。", uninstallLimited: "当前可卸载无需管理员权限的普通应用。", uninstallError: "卸载未完成", close: "关闭",
   recentRuns: "最近的运行", historyWorking: "正在读取操作记录…", noHistory: "暂无操作记录", runs: " 次运行", command: "命令",
   startedAt: "开始时间", operations: "操作数", failedTasks: "失败任务", preview: "预览",
   unavailable: "暂时不可用", desktopOnly: "请从 Burrow 应用打开此界面。", requestFailed: "读取失败"
@@ -54,7 +54,7 @@ const copy = chinese ? {
   previewWorking: "Generating a preview…", previewCancelled: "Preview cancelled", previewFailed: "Preview did not finish",
   previewCompleted: "Preview complete. The CLI checks the system again when you run it.", cleanPreview: "Cleanup preview", optimizePreview: "Optimization preview",
   estimatedSpace: "Estimated reclaimable space", candidateItems: "Candidate items", plannedTasks: "Applicable tasks",
-  copy: "Copy output", copied: "Copied", showTenMore: "Load 10 more", maintenanceRunning: "Running maintenance…", maintenanceDone: "Maintenance finished. See the results below.", maintenanceFailed: "Maintenance did not finish", maintenanceResult: "Results", keepAppData: "Keep personal app data", reviewUninstall: "Review uninstall", moveToTrash: "Move to Trash…", uninstallReady: "Review the files below. Review again after changing the data option.", uninstallWorking: "Checking the app and related files…", uninstallDone: "The app moved to the Trash. See the details below.", uninstallLimited: "Burrow can uninstall ordinary apps that do not require administrator access.", uninstallError: "Uninstall did not finish", close: "Close",
+  copy: "Copy output", copied: "Copied", showTenMore: "Load 10 more", maintenanceRunning: "Running maintenance…", maintenanceDone: "Maintenance finished. See the results below.", maintenanceFailed: "Maintenance did not finish", maintenanceResult: "Results", keepAppData: "Keep personal app data", reviewUninstall: "Review uninstall", moveToTrash: "Move to Trash…", uninstallReady: "Review the files below. Review again after changing the data option.", uninstallWorking: "Checking the app and related files…", uninstallDone: "The app was moved to the Trash.", uninstallLimited: "Burrow can uninstall ordinary apps that do not require administrator access.", uninstallError: "Uninstall did not finish", close: "Close",
   recentRuns: "Recent runs", historyWorking: "Reading activity…", noHistory: "No recorded activity", runs: " runs", command: "Command",
   startedAt: "Started", operations: "Operations", failedTasks: "Failed tasks", preview: "Preview",
   unavailable: "Unavailable", desktopOnly: "Open this interface from the Burrow app.", requestFailed: "Could not read data"
@@ -66,7 +66,7 @@ function t(key) {
 
 Object.assign(copy, chinese ? {
   cleanDescription: "按类别检查缓存和临时文件，勾选想要清理的项目。", optimizeDescription: "检查系统维护任务，查看可执行项目和处理结果。",
-  uninstallLimited: "先核对应用和关联文件。需要管理员权限时，Burrow 会请求授权。",
+  remainingFiles: "仍在原处的关联文件", uninstallLimited: "先核对应用和关联文件。需要管理员权限时，Burrow 会请求授权。",
   brewManaged: "此应用由 Homebrew 管理。", adminAfterReview: "确认后将申请管理员授权。",
   authRetry: "授权未通过，已保留你的选择。可以重新授权，或取消勾选系统项目。",
   includeSystem: "包含系统项目（需授权）", cleanSelected: "清理所选…", filterItems: "按名称或路径筛选", selectVisible: "选择筛选结果",
@@ -79,7 +79,7 @@ Object.assign(copy, chinese ? {
   applied: "已执行", planned: "可执行", unchanged: "无需更改", skipped: "已跳过", attention: "需检查", failed: "失败"
 } : {
   cleanDescription: "Review caches and temporary files by category, then choose what to clean.",
-  uninstallLimited: "Review the app and its associated files. Burrow will ask for administrator access when needed.",
+  remainingFiles: "Associated files still present", uninstallLimited: "Review the app and its associated files. Burrow will ask for administrator access when needed.",
   brewManaged: "Homebrew manages this application.", adminAfterReview: "Administrator authorization follows confirmation.",
   authRetry: "Authorization was declined. Your selection is saved. Retry or uncheck system items.",
   includeSystem: "Include system items (authorization required)", cleanSelected: "Clean selected…", filterItems: "Filter by name or path",

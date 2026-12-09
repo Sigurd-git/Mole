@@ -2881,7 +2881,9 @@ mole_delete() {
             _MOLE_TRASH_UNAVAILABLE_WARNED=1
             export _MOLE_TRASH_UNAVAILABLE_WARNED
             declare -F stop_inline_spinner > /dev/null && stop_inline_spinner
-            printf 'Error: Trash unavailable; refusing permanent delete. Use --permanent to delete immediately.\n' >&2
+            if [[ -z "${desktop_review_nonce:-}" ]]; then
+                printf 'Error: Trash unavailable; refusing permanent delete. Use --permanent to delete immediately.\n' >&2
+            fi
         fi
         debug_log "Trash move failed, refusing permanent delete: $path"
         return 1
@@ -3363,6 +3365,11 @@ _mole_move_path_to_user_trash() {
         local stage_dir=""
         local stage_path=""
         stage_dir=$(_mole_create_privileged_trash_stage) || {
+            if [[ -n "${desktop_review_nonce:-}" ]]; then
+                local cause=stage
+                /usr/bin/sudo -n /usr/bin/true 2> /dev/null || cause=ticket
+                printf 'BURROW_UNINSTALL_ERROR %s %s\n' "$desktop_review_nonce" "$cause" >&2
+            fi
             debug_log "Failed to create immutable Trash staging directory"
             return 1
         }
@@ -4567,6 +4574,11 @@ diagnose_removal_failure() {
 
     local reason=""
     local suggestion=""
+
+    if [[ -n "${desktop_review_nonce:-}" && "$exit_code" -eq 1 ]]; then
+        printf '%s\n' 'could not complete the move to Trash|'
+        return 0
+    fi
 
     case "$exit_code" in
         "$MOLE_ERR_SIP_PROTECTED")

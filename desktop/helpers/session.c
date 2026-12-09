@@ -20,7 +20,10 @@ int main(int argc, char **argv) {
         execv(argv[1], argv + 1);
         _exit(1);
     }
-    close(slave);
+    // Keep a reference to the slave until waitpid reaps the operation. On
+    // Darwin, the last close drops its controlling tty even while the master
+    // is open. sudo then scopes credentials to the parent PID and a nested
+    // file operation cannot use the password just entered for this session.
     // Some tools write progress directly to /dev/tty. Drain it so it cannot
     // block the child. On cancellation closing the master hangs up the session.
     struct pollfd terminal = { .fd = master, .events = POLLIN };
@@ -37,6 +40,7 @@ int main(int argc, char **argv) {
             if (terminal.revents & (POLLHUP | POLLERR)) terminal.fd = -1;
         }
     }
+    close(slave);
     close(master);
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }

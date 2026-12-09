@@ -668,7 +668,15 @@ function renderUninstall() {
   $("uninstall-status").textContent = app.message;
   const details = $("uninstall-output");
   details.replaceChildren();
-  details.hidden = !app.groups && !app.output;
+  details.hidden = app.phase !== "ready" && !(app.phase === "done" && app.remaining?.length);
+  if (app.phase === "done" && app.remaining?.length) {
+    details.append(element("strong", "group-label", t("remainingFiles")));
+    for (const path of app.remaining) {
+      const row = element("div", "result-line");
+      row.append(element("span", "", path), button(t("reveal"), () => reveal(path, "apps")));
+      details.append(row);
+    }
+  }
   if (app.phase === "ready") {
     for (const [key, paths] of Object.entries(app.groups || {})) {
       const section = element("details", "plan-group");
@@ -678,10 +686,6 @@ function renderUninstall() {
       section.append(title, ...paths.map(path => element("div", "result-line", path)));
       details.append(section);
     }
-  } else if (app.output) {
-    const diagnostic = element("details", "plan-group");
-    diagnostic.append(element("summary", "", t("details")), element("pre", "", app.output));
-    details.append(diagnostic);
   }
 }
 
@@ -698,7 +702,7 @@ async function selectUninstall(app) {
   if (state.uninstallBusy) return;
   try { await closeUninstall(); }
   catch (error) { notice("apps", errorText(error), "error"); return; }
-  state.uninstall = { ...app, phase: "idle", output: "", message: t("uninstallLimited") };
+  state.uninstall = { ...app, phase: "idle", message: t("uninstallLimited") };
   $("uninstall-keep-data").checked = true;
   renderUninstall();
   $("uninstall-scan").focus();
@@ -720,8 +724,7 @@ async function reviewUninstall() {
     app.message = [t("uninstallReady"), plan.brewManaged ? t("brewManaged") : "", plan.requiresAdmin ? t("adminAfterReview") : ""].filter(Boolean).join(" ");
   } catch (error) {
     app.phase = "error";
-    app.output = plainTranscript(errorText(error));
-    app.message = app.output.includes("授权") || /authorization/i.test(app.output) ? app.output : t("uninstallError");
+    app.message = errorText(error) || t("uninstallError");
   } finally {
     state.uninstallBusy = false;
     renderUninstall();
@@ -735,7 +738,7 @@ async function resetUninstallReview() {
   try {
     await request("uninstallCancel");
     app.phase = "idle";
-    app.output = "";
+    app.groups = null;
     app.message = t("uninstallLimited");
   } catch (error) { app.message = errorText(error); }
   finally { state.uninstallBusy = false; renderUninstall(); }
@@ -751,13 +754,12 @@ async function confirmUninstall() {
     if (result === false) return;
     invalidateHistory();
     app.phase = "done";
-    app.output = plainTranscript(result);
+    app.remaining = result.remaining || [];
     app.message = t("uninstallDone");
     await loadApps();
   } catch (error) {
     app.phase = "error";
-    app.output = plainTranscript(errorText(error));
-    app.message = app.output.includes("授权") || /authorization/i.test(app.output) ? app.output : t("uninstallError");
+    app.message = errorText(error) || t("uninstallError");
   } finally {
     state.uninstallBusy = false;
     renderUninstall();

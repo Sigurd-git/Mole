@@ -15,10 +15,15 @@ dialog.addButton(withTitle: chinese ? "取消" : "Cancel").keyEquivalent = "\u{1
 dialog.window.initialFirstResponder = password
 app.activate(ignoringOtherApps: true)
 #if BURROW_SMOKE_TEST
-// Exercise the actual password field and Cancel control without credentials.
+// Exercise both controls with a disposable account. Release builds have no input driver.
 DispatchQueue.main.async {
     guard dialog.accessoryView is NSSecureTextField, dialog.window.isVisible else { exit(2) }
-    dialog.buttons[1].performClick(nil)
+    if CommandLine.arguments.contains("--answer-test"), let answer = readLine() {
+        password.stringValue = answer
+        dialog.buttons[0].performClick(nil)
+    } else {
+        dialog.buttons[1].performClick(nil)
+    }
 }
 #endif
 guard dialog.runModal() == .alertFirstButtonReturn else { exit(1) }

@@ -2912,6 +2912,8 @@ find_app_system_files() {
     # Process patterns
     for p in "${system_patterns[@]}"; do
         [[ ! -e "$p" ]] && continue
+        # An input method can match both the selected bundle and a leftover pattern.
+        [[ -n "$app_path" && "$p" -ef "$app_path" ]] && continue
 
         # Safety check: Skip if path ends with a common directory name (indicates empty app_name/bundle_id)
         case "$p" in

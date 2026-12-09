@@ -51,9 +51,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check password-required desktop ticket scope
-        run: python3 desktop/tests/password_session.py
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -71,8 +68,8 @@ jobs:
         run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
 
       - name: Verify administrator uninstall of an isolated input method
-        timeout-minutes: 5
-        run: python3 desktop/tests/admin.py "$RUNNER_TEMP/Burrow.app"
+        timeout-minutes: 10
+        run: python3 desktop/tests/admin.py "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
 
       - name: Run the Go suites on macOS
         env:

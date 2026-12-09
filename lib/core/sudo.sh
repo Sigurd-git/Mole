@@ -378,6 +378,20 @@ ensure_sudo_session() {
         return 1
     fi
 
+    # The reviewed move uses sudo in child shells and bounded subprocesses.
+    # Exercise that exact grant boundary before starting any desktop work.
+    if [[ "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+        # Keep the probing shell alive so sudo has a different parent PID.
+        # shellcheck disable=SC2016
+        if ! /bin/sh -c '/usr/bin/sudo -n /usr/bin/true; rc=$?; exit "$rc"' </dev/null 2> /dev/null; then
+            if [[ -n "${desktop_review_nonce:-}" ]]; then
+                printf 'BURROW_UNINSTALL_ERROR %s ticket\n' "$desktop_review_nonce" >&2
+            fi
+            MOLE_SUDO_ESTABLISHED="false"
+            return 1
+        fi
+    fi
+
     # Start keepalive
     MOLE_SUDO_KEEPALIVE_PID=$(_start_sudo_keepalive)
 
