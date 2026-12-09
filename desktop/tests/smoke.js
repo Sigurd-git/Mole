@@ -8,7 +8,7 @@ function check(condition, message) {
 
 function click(selector) {
   const el = find(selector);
-  check(el && !el.hidden && !el.disabled, "Control is not available: " + selector);
+  check(el && el.getClientRects().length && !el.disabled, "Control is not available: " + selector);
   el.click();
 }
 
@@ -19,7 +19,7 @@ async function waitFor(selector, predicate, timeout = 30000) {
     if (el && predicate(el)) return el;
     if (el?.dataset.state === "error") {
       const notice = el.querySelector(".notice:not([hidden])");
-      throw new Error(selector + " failed: " + (notice?.firstElementChild?.textContent ?? ""));
+      throw new Error(selector + " failed: " + (notice?.firstElementChild?.textContent ?? el.querySelector("pre")?.textContent ?? ""));
     }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -78,6 +78,7 @@ const removeFixture = Array.from(document.querySelectorAll("[data-uninstall-path
   .find(button => button.dataset.uninstallPath === uninstallFixture);
 check(removeFixture, "The uninstall fixture was missing from the inventory");
 removeFixture.click();
+await waitFor("#uninstall-review", el => !el.hidden && el.dataset.state === "idle");
 click("#uninstall-scan");
 await waitFor("#uninstall-review", el => el.dataset.state === "ready", 185000);
 check(find("#uninstall-output").textContent.includes("Burrow Smoke Fixture"), "Uninstall preview omitted the selected app");

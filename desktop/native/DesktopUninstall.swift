@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 @MainActor
@@ -20,6 +21,9 @@ final class DesktopUninstall {
 
     func start(cli: URL, bundleID: String, keepData: Bool, reply: @escaping Reply,
                finished: @escaping () -> Void) throws {
+        if fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == -1 {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
         previewReply = reply
         let command = CLICommand(deadline: 180) { [weak self] result in
             guard let self else { return }
