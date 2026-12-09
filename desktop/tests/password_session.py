@@ -18,7 +18,12 @@ def main():
     user = "burrow" + uuid.uuid4().hex[:10]
     password = secrets.token_urlsafe(32)
     home = pathlib.Path("/Users") / user
-    root("/usr/sbin/sysadminctl", "-addUser", user, "-password", password, "-admin", stdout=subprocess.DEVNULL)
+    root("/usr/sbin/sysadminctl", "-addUser", user, "-password", password, stdout=subprocess.DEVNULL)
+    rule = pathlib.Path("/private/etc/sudoers.d") / user
+    root("/bin/mkdir", "-p", rule.parent)
+    root("/usr/bin/install", "-m", "0440", "-o", "root", "/dev/null", rule)
+    root("/usr/bin/tee", rule, input=f"Defaults:{user} authenticate,passwd_tries=1,verifypw=all\n{user} ALL=(ALL) PASSWD: ALL\n", text=True, stdout=subprocess.DEVNULL)
+    root("/usr/sbin/visudo", "-cf", rule)
     try:
         with tempfile.TemporaryDirectory(prefix="burrow-auth-", dir="/private/tmp") as directory:
             base = pathlib.Path(directory)
@@ -45,9 +50,10 @@ printf 'ticket direct=%s nested=%s\n' "$direct" "$child"
 '''
             # stdin/stdout/stderr are pipes, exactly as in CLICommand.
             def check(executable):
-                result = root("-H", "-u", user, "/usr/bin/env", "SUDO_ASKPASS=" + str(ask),
-                              executable, "/bin/sh", "-c", probe, input="", capture_output=True, text=True)
+                result = subprocess.run(["sudo", "-n", "-H", "-u", user, "/usr/bin/env", "SUDO_ASKPASS=" + str(ask),
+                              executable, "/bin/sh", "-c", probe], input="", capture_output=True, text=True)
                 print(result.stdout, result.stderr, flush=True)
+                result.check_returncode()
             print("packaged session topology", flush=True)
             check(session)
             text = pathlib.Path("desktop/helpers/session.c").read_text()
@@ -58,6 +64,7 @@ printf 'ticket direct=%s nested=%s\n' "$direct" "$child"
                 print(name, flush=True)
                 check(base / name)
     finally:
+        root("/bin/unlink", rule)
         root("/usr/sbin/sysadminctl", "-deleteUser", user)
 
 if __name__ == "__main__":
