@@ -99,7 +99,11 @@ final class CleanupReview {
     }
     func outcomes(_ selected: [Item]) throws -> [[String: String]] {
         var recorded: [String: String] = [:]
-        for row in try fields("outcomes", width: 2) { recorded[row[0]] = row[1] }
-        return selected.map { ["path": $0.path, "status": recorded[$0.path] ?? "retained"] }
+        for row in try fields("outcomes", width: 3) { recorded[row[0]] = row[1] }
+        return selected.map { item in
+            let current = FileIdentity(item.path)
+            let reason = current == nil ? "missing" : current?.token == item.id?.token ? "retained" : "changed"
+            return ["path": item.path, "status": recorded[item.path] ?? reason]
+        }
     }
 }

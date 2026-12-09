@@ -350,3 +350,12 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .result-line { justify-content: space-between; overflow-wrap: anywhere; }
 .chip { border-radius: 9px; background: var(--selected); color: var(--accent); padding: 3px 8px; font-size: 12px; white-space: nowrap; }
 .trash-link { color: var(--danger); }
+#maintenance:is([data-state="ready"], [data-state="result"]) .maintenance-card {
+  display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 8px 10px; padding: 12px 16px;
+}
+#maintenance:is([data-state="ready"], [data-state="result"]) .maintenance-card .metric-icon { width: 28px; height: 28px; }
+#maintenance:is([data-state="ready"], [data-state="result"]) .maintenance-card p { display: none; }
+#maintenance:is([data-state="ready"], [data-state="result"]) .maintenance-card .action-row { grid-column: 1 / -1; }
+#maintenance:is([data-state="ready"], [data-state="result"]) .maintenance-card h2 { font-size: 15px; }
+
+#preview-output { max-height: clamp(140px, calc(100vh - 455px), 64vh); }

@@ -6,7 +6,8 @@ app.setActivationPolicy(.accessory)
 let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
 let dialog = NSAlert()
 dialog.messageText = chinese ? "授权 Burrow 执行维护" : "Authorize Burrow"
-dialog.informativeText = (chinese ? "输入当前管理员账户的密码以继续：" : "Enter the password for administrator account ") + NSUserName()
+let reason = ProcessInfo.processInfo.environment["BURROW_AUTH_REASON"] ?? ""
+dialog.informativeText = reason + "\n\n" + (chinese ? "输入当前管理员账户的密码以继续：" : "Enter the password for administrator account ") + NSUserName()
 let password = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
 dialog.accessoryView = password
 dialog.addButton(withTitle: chinese ? "授权" : "Authorize")

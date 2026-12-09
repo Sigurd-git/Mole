@@ -51,14 +51,18 @@ function cleanGroups(plan) {
   const matches = cleanMatches(plan);
   const groups = new Map();
   for (const item of matches) {
-    if (!groups.has(item.group)) groups.set(item.group, []);
-    groups.get(item.group).push(item);
+    const family = item.family && !item.family.startsWith("/") ? item.family : item.group;
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family).push(item);
   }
   const container = $("preview-output");
   const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.group));
   container.replaceChildren();
   if (!matches.length) container.append(element("p", "table-empty", t(plan.items.length ? "noMatches" : "nothingToClean")));
-  for (const [group, items] of groups) {
+  const bySize = [...groups].map(([group, items]) => ({
+    group, items, size: items.reduce((n, item) => n + (item.selectable ? item.bytes || 0 : 0), 0)
+  })).sort((a, b) => b.size - a.size || a.group.localeCompare(b.group, locale));
+  for (const {group, items, size} of bySize) {
     const section = element("details", "plan-group");
     section.dataset.group = group;
     const summary = element("summary");
@@ -68,9 +72,8 @@ function cleanGroups(plan) {
     toggle.disabled = !eligible.length || state.maintenancePending;
     toggle.setAttribute("aria-label", t("selectGroup") + " " + groupLabel(group));
     const info = element("span", "group-label");
-    info.append(element("strong", "", groupLabel(group)), element("small", "", count(items.length, "entries")));
-    const sum = eligible.reduce((total, item) => total + (item.bytes || 0), 0);
-    summary.append(toggle, info, element("span", "group-size", eligible.length ? bytes(sum) : "—"), element("span", "chevron", "⌄"));
+    info.append(element("strong", "", groupLabel(group)), element("small", "", groupLabel(items[0].group) + " · " + count(items.length, "entries")));
+    summary.append(toggle, info, element("span", "group-size", eligible.length ? bytes(size) : "—"), element("span", "chevron", "⌄"));
     const content = element("div", "plan-children");
     const sync = () => {
       const n = eligible.filter(item => plan.selected.has(item.id)).length;

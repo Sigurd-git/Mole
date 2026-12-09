@@ -67,6 +67,10 @@ jobs:
       - name: Exercise the native window with Mole
         run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
 
+      - name: Verify administrator uninstall of an isolated input method
+        timeout-minutes: 5
+        run: python3 desktop/tests/admin.py "$RUNNER_TEMP/Burrow.app"
+
       - name: Run the Go suites on macOS
         env:
           MOLE_TEST_NO_AUTH: "1"
@@ -88,5 +92,6 @@ jobs:
           name: Burrow-smoke-${{ matrix.runner }}
           path: |
             ${{ runner.temp }}/burrow-smoke/overview.png
+            ${{ runner.temp }}/burrow-smoke/cleanup.png
             ${{ runner.temp }}/burrow-smoke/smoke.json
           if-no-files-found: error

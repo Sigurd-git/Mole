@@ -74,6 +74,12 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             return
         }
 
+        #if BURROW_SMOKE_TEST
+        if operation == "captureCleanup", let smoke, let webView {
+            smoke.captureCleanup(in: webView, reply: reply)
+            return
+        }
+        #endif
         switch operation {
         case "watchStart":
             webWatching = true
@@ -289,7 +295,9 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             }
             #endif
             self?.jobs[name] = nil
-            if reportResult {
+            if reportResult && result.stderr.contains("BURROW_AUTH_DENIED") {
+                reply(["ok": false, "output": "", "message": localized("Authorization was declined. You can try again.", "授权未通过，可以重新授权。")], nil)
+            } else if reportResult {
                 let ok = result.status == 0 && result.failure == nil
                 reply(["ok": ok, "output": result.stdout + "\n" + result.stderr, "message": result.failure ?? ""], nil)
             } else if let failure = result.failure {
@@ -380,6 +388,12 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         let error = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         let output = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = error.isEmpty ? output : error
+        if detail.contains("protected path cannot be deleted") {
+            return localized("This location is protected. Open it and review its contents individually.", "此目录受保护。可以打开目录，单独检查其中的项目。")
+        }
+        if detail.contains("item changed since scan") {
+            return localized("The item changed. Refresh and review it again.", "项目已变动，请刷新目录后再试。")
+        }
         if detail.contains("BURROW_AUTH_DENIED") {
             return localized("Authorization was declined. Retry or scan user files only.", "授权未通过。可以重试，或只扫描用户文件。")
         }

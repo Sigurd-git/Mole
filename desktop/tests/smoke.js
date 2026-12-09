@@ -107,6 +107,9 @@ const retainedFixture = choices.find(label => label.textContent.includes("Burrow
 check(selectedFixture && retainedFixture, "Missing cleanup fixtures: " + find("#preview-output").textContent.slice(0, 800));
 selectedFixture.querySelector("input").click();
 check(!retainedFixture.querySelector("input").checked, "Selecting one candidate also selected its sibling");
+filter.value = "";
+filter.dispatchEvent(new Event("input"));
+await window.webkit.messageHandlers.burrow.postMessage({operation: "captureCleanup"});
 click('[data-run-maintenance="clean"]');
 await waitFor("#maintenance", el => el.dataset.state === "result", 300000);
 check(find("#preview-output").textContent.includes("Burrow-Selection-Remove"), "Missing selected cleanup result");

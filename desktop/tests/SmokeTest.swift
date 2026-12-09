@@ -46,6 +46,20 @@ final class DesktopSmokeTest {
         }
     }
 
+    func captureCleanup(in webView: WKWebView, reply: @escaping (Any?, String?) -> Void) {
+        webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
+            guard let tiff = image?.tiffRepresentation,
+                  let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+                reply(nil, error?.localizedDescription ?? "Could not capture cleanup")
+                return
+            }
+            do {
+                try data.write(to: self.output.appendingPathComponent("cleanup.png"))
+                reply(true, nil)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
     private func captureReport(_ report: String, webView: WKWebView) {
         webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
             do {

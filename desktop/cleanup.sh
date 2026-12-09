@@ -19,7 +19,7 @@ if [[ "$burrow_mode" == apply ]]; then
         burrow_parent_ids+=("$parent_id")
         burrow_object_ids+=("$object_id")
         burrow_selected_index+=$'\n'"$selected"$'\n'
-    done < "$burrow_workspace/selection"
+    done <"$burrow_workspace/selection"
     [[ ${#burrow_selected_paths[@]} -gt 0 ]] || exit 1
 fi
 
@@ -31,12 +31,18 @@ append_dry_run_cleanup_target() {
     local selectable=0 caller
     for caller in "${FUNCNAME[@]}"; do
         case "$caller" in
-            safe_sudo_remove) selectable=2; break ;;
-            _safe_clean_impl | mole_record_user_sink_dry_run_target | safe_remove) selectable=1; break ;;
+            safe_sudo_remove)
+                selectable=2
+                break
+                ;;
+            _safe_clean_impl | mole_record_user_sink_dry_run_target | safe_remove)
+                selectable=1
+                break
+                ;;
         esac
     done
     if [[ "$burrow_mode" == scan ]]; then
-        printf '%s\0' "$candidate" "$kb" "$known" "${CURRENT_SECTION:-Other}" "${description:-}" "$selectable" >> "$burrow_workspace/items"
+        printf '%s\0' "$candidate" "$kb" "$known" "${CURRENT_SECTION:-Other}" "${description:-}" "$selectable" >>"$burrow_workspace/items"
         return 0
     fi
     [[ "$selectable" != 0 && "$burrow_selected_index" == *$'\n'"$candidate"$'\n'* ]] || return 0
@@ -54,7 +60,8 @@ append_dry_run_cleanup_target() {
             result=changed
         elif [[ "$selectable" == 2 ]]; then
             result=retained
-            if [[ "$burrow_system" == system ]] && safe_sudo_remove "$candidate" "$kb" "${deadline_seconds:-}"                 "${burrow_parents[i]}" "${burrow_parent_ids[i]}" "${burrow_object_ids[i]}" "${expected_file_sha256:-}" "${expected_absent_path:-}" &&
+            if [[ "$burrow_system" == system ]] && safe_sudo_remove "$candidate" "$kb" "${deadline_seconds:-}" \
+                "${burrow_parents[i]}" "${burrow_parent_ids[i]}" "${burrow_object_ids[i]}" "${expected_file_sha256:-}" "${expected_absent_path:-}" &&
                 [[ ! -e "$candidate" && ! -L "$candidate" ]]; then
                 result=removed
             fi
@@ -64,10 +71,26 @@ append_dry_run_cleanup_target() {
         else
             result=retained
         fi
-        printf '%s\0%s\0' "$candidate" "$result" >> "$burrow_workspace/outcomes"
+        printf '%s\0%s\0%s\0' "$candidate" "$result" "$kb" >>"$burrow_workspace/outcomes"
         break
     done
     return 0
+}
+
+# The CLI normally derives its session totals from its display ledger.
+# This private worker records the actual outcomes, including worker subprocesses.
+render_clean_preview_from_ledger() {
+    files_cleaned=0
+    total_size_cleaned=0
+    total_items=0
+    [[ "$burrow_mode" == apply ]] || return 0
+    local entry status kb
+    while IFS= read -r -d '' entry && IFS= read -r -d '' status && IFS= read -r -d '' kb; do
+        [[ "$status" == removed && "$kb" =~ ^[0-9]+$ ]] || continue
+        files_cleaned=$((files_cleaned + 1))
+        total_size_cleaned=$((total_size_cleaned + kb))
+    done <"$burrow_workspace/outcomes"
+    total_items=$files_cleaned
 }
 
 # Keep the published CLI preview separate from this private scan.
@@ -76,7 +99,14 @@ DRY_RUN=true
 export MOLE_DRY_RUN=1
 if [[ "$burrow_system" == system ]]; then
     export MOLE_DESKTOP_USER_SCOPE=0
-    ensure_sudo_session "Include system maintenance items" || { echo "BURROW_AUTH_DENIED" >&2; exit 1; }
+    ensure_sudo_session "Include system maintenance items" || {
+        echo "BURROW_AUTH_DENIED" >&2
+        exit 1
+    }
 fi
 start_cleanup
+if [[ "$burrow_mode" == apply ]]; then
+    log_operation_session_end clean 0 0
+    MOLE_DRY_RUN=0 log_operation_session_start clean
+fi
 perform_cleanup

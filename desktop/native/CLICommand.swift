@@ -114,6 +114,16 @@ final class CLICommand {
         environment.removeValue(forKey: "BURROW_AUTH_SESSION")
         environment.removeValue(forKey: "SUDO_ASKPASS")
         if authorize {
+            let reason: String
+            if arguments.first == "uninstall" {
+                reason = localized("Uninstall ", "卸载 ") + (arguments.dropLast().last ?? "")
+            } else if arguments.first == "optimize" {
+                reason = localized("Apply the reviewed system maintenance tasks.", "执行已预览的系统维护任务。")
+            } else {
+                reason = arguments.first == "scan" ? localized("Inspect system cleanup candidates.", "扫描系统清理项目。")
+                    : localized("Clean the selected system items.", "清理选中的系统项目。")
+            }
+            environment["BURROW_AUTH_REASON"] = reason
             environment["BURROW_AUTH_SESSION"] = "1"
             if arguments.first == "optimize" { environment["MOLE_DESKTOP_USER_SCOPE"] = "0" }
             environment["SUDO_ASKPASS"] = helpers.appendingPathComponent("askpass").path
