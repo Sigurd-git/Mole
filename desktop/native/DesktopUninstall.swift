@@ -12,6 +12,7 @@ final class DesktopUninstall {
     private var resultReply: Reply?
     private var cancellationReply: Reply?
     private var transcript = ""
+    private var groups: [String: [String]] = [:]
     private var ready = false
     private(set) var confirmed = false
 
@@ -31,9 +32,9 @@ final class DesktopUninstall {
             self.finish(result)
         }
         var args = ["uninstall", "--desktop-review=" + nonce]
-        if keepData { args.append("--keep-data") }
+        args.append(keepData ? "--keep-data" : "--with-data")
         args += [path, bundleID]
-        try command.start(executable: cli, arguments: args, input: input) { [weak self] line in
+        try command.start(executable: cli, arguments: args, input: input, authorize: true) { [weak self] line in
             self?.receive(line)
         }
         self.command = command
@@ -43,7 +44,13 @@ final class DesktopUninstall {
         if line == "BURROW_UNINSTALL_READY " + nonce, let reply = previewReply {
             ready = true
             previewReply = nil
-            reply(transcript, nil)
+            reply(groups, nil)
+        } else if line.hasPrefix("BURROW_REVIEW " + nonce + " ") {
+            let fields = line.split(separator: " ", maxSplits: 3)
+            if fields.count == 4, let data = Data(base64Encoded: String(fields[3])),
+               let paths = String(data: data, encoding: .utf8) {
+                groups[String(fields[2])] = paths.components(separatedBy: "\n").filter { !$0.isEmpty }
+            }
         } else if transcript.utf8.count + line.utf8.count < 1024 * 1024 {
             transcript += line + "\n"
         } else if !confirmed {
@@ -84,7 +91,8 @@ final class DesktopUninstall {
     private func finish(_ result: CommandResult) {
         try? input.fileHandleForWriting.close()
         let detail = (transcript + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
-        let failure = result.failure ?? String(detail.suffix(2400))
+        let failure = result.failure ?? (detail.contains("Admin access denied") ?
+            localized("Authorization was cancelled or denied. You can review and try again.", "授权已取消或未通过，可以重新预览后再试。") : String(detail.suffix(1200)))
         if let previewReply {
             previewReply(nil, failure.isEmpty ? localized("The uninstall review did not complete.", "卸载预览未完成。") : failure)
         }

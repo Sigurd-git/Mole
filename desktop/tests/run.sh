@@ -52,12 +52,22 @@ with tempfile.TemporaryDirectory(prefix="BurrowFixture-", dir=apps) as sandbox:
         "CFBundleExecutable": "Fixture",
         "CFBundlePackageType": "APPL",
     }))
+    cache = pathlib.Path.home() / "Library/Caches"
+    selected = cache / ("Burrow-Selection-Remove-" + uuid.uuid4().hex)
+    kept = cache / ("Burrow-Selection-Keep-" + uuid.uuid4().hex)
+    selected.write_bytes(bytes(32768))
+    kept.write_bytes(bytes(32768))
     with tempfile.TemporaryDirectory(prefix="trash-", dir=output) as trash:
         subprocess.run(
             [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output), str(test_app)],
-            env={**os.environ, "MOLE_TEST_TRASH_DIR": trash},
+            env={**os.environ, "MOLE_TEST_TRASH_DIR": trash, "BURROW_SMOKE_CLEAN": str(selected)},
             check=True, timeout=630,
         )
+        if selected.exists() or not kept.is_file():
+            sys.exit("The selected cleanup candidate or its unchecked sibling has the wrong final state.")
+        kept.unlink()
+        if (fixture / "Project α").exists() or not (fixture / "note.txt").is_file():
+            sys.exit("Directory Trash move failed or its sibling disappeared.")
         if test_app.exists() or not any(pathlib.Path(trash).glob("Burrow Smoke Fixture.app.*")):
             sys.exit("The test application was not moved into the isolated Trash.")
 if not report.is_file():

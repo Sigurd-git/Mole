@@ -135,6 +135,24 @@ func trashPathWithProgress(root string, counter *int64) (int64, error) {
 // moveToTrash moves a file/directory to the user Trash. macOS 15+ ships
 // trash(8); older supported systems use an atomic, no-overwrite move into the
 // correct per-volume Trash. Finder is only the final compatibility fallback.
+func trashReviewedItem(path, expected string) error {
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	var dir, item syscall.Stat_t
+	if err = syscall.Stat(parent, &dir); err != nil {
+		return err
+	}
+	if err = syscall.Lstat(path, &item); err != nil {
+		return err
+	}
+	if fmt.Sprintf("%d:%d/%d:%d", dir.Dev, dir.Ino, item.Dev, item.Ino) != expected {
+		return fmt.Errorf("item changed since scan")
+	}
+	return moveToTrash(path)
+}
+
 func moveToTrash(path string) error {
 	// Validate raw input before Abs resolves ".." components away.
 	if err := validateTrashTarget(path); err != nil {

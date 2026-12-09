@@ -63,3 +63,28 @@ const copy = chinese ? {
 function t(key) {
   return copy[key] ?? key;
 }
+
+Object.assign(copy, chinese ? {
+  cleanDescription: "按类别检查缓存和临时文件，勾选想要清理的项目。", optimizeDescription: "检查系统维护任务，查看可执行项目和处理结果。",
+  uninstallLimited: "先核对应用和关联文件。需要管理员权限时，Burrow 会请求授权。",
+  includeSystem: "包含系统项目（需授权）", cleanSelected: "清理所选…", filterItems: "按名称或路径筛选", selectVisible: "选择筛选结果",
+  clear: "清除选择", chooseItems: "展开类别查看文件。只有勾选的项目会被永久清理。", selected: "已选", selectGroup: "选择类别",
+  reviewOnly: "仅供查看 · 请单独检查目录内容或交由所属工具管理", nothingToClean: "本次扫描没有发现候选项目。",
+  removed: "已清理", retained: "已保留", changed: "项目已变动", removedCount: " 项已清理", retainedCount: " 项已保留",
+  partialCompletion: "部分项目未执行，请查看结果。", trashed: "已移到废纸篓", noTaskResults: "未收到任务结果。",
+  uninstall_application: "应用本体", uninstall_related: "关联文件", uninstall_system: "系统文件", uninstall_review: "仅供检查",
+  uninstall_kept: "保留的个人数据", uninstall_personal: "移除的个人数据", details: "查看诊断详情",
+  applied: "已执行", planned: "可执行", unchanged: "无需更改", skipped: "已跳过", attention: "需检查", failed: "失败"
+} : {
+  cleanDescription: "Review caches and temporary files by category, then choose what to clean.",
+  uninstallLimited: "Review the app and its associated files. Burrow will ask for administrator access when needed.",
+  includeSystem: "Include system items (authorization required)", cleanSelected: "Clean selected…", filterItems: "Filter by name or path",
+  selectVisible: "Select matches", clear: "Clear selection", chooseItems: "Expand a category to review files. Only checked items will be permanently cleaned.",
+  selected: "Selected", selectGroup: "Select group", reviewOnly: "Review only · inspect nested items or manage with the owning tool",
+  nothingToClean: "This scan found no cleanup candidates.", removed: "Cleaned", retained: "Kept", changed: "Changed since scan",
+  removedCount: " cleaned", retainedCount: " kept", partialCompletion: "Some items were not completed. Review the results.",
+  trashed: "Moved to Trash", noTaskResults: "No task results received.", uninstall_application: "Application bundle",
+  uninstall_related: "Associated files", uninstall_system: "System files", uninstall_review: "For review",
+  uninstall_kept: "Personal data to keep", uninstall_personal: "Personal data to remove", details: "Diagnostic details",
+  applied: "Applied", planned: "Available", unchanged: "Up to date", skipped: "Skipped", attention: "Needs attention", failed: "Failed"
+});

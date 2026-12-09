@@ -54,12 +54,21 @@ for tool in analyze status; do
     /usr/bin/codesign --force --sign - "$resources/CLI/bin/$tool-go"
 done
 
+cp desktop/native/Askpass.swift.inc "$stage/askpass.swift"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 for arch in arm64 x86_64; do
+    xcrun clang -arch "$arch" -mmacosx-version-min=12.0 desktop/native/session.c -o "$stage/session-$arch"
+    xcrun swiftc -sdk "$sdk" -target "$arch-apple-macos12.0" "$stage/askpass.swift" -o "$stage/askpass-$arch"
     xcrun --sdk macosx swiftc -sdk "$sdk" -target "$arch-apple-macos12.0" -swift-version 5 \
         -parse-as-library -O desktop/native/*.swift -o "$stage/Burrow-$arch"
 done
 xcrun lipo -create "$stage/Burrow-arm64" "$stage/Burrow-x86_64" -output "$contents/MacOS/Burrow"
+
+for helper in session askpass; do
+    xcrun lipo -create "$stage/$helper-arm64" "$stage/$helper-x86_64" -output "$contents/MacOS/$helper"
+    /usr/bin/codesign --force --sign - "$contents/MacOS/$helper"
+done
+cp desktop/cleanup.sh "$resources/CLI/bin/burrow-clean.sh"
 
 for dimension in 16 32 128 256 512; do
     /usr/bin/sips -z "$dimension" "$dimension" desktop/native/Burrow.png \

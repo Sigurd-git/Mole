@@ -7,6 +7,7 @@
   <title>Burrow</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="strings.js"></script>
+  <script defer src="review.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -119,7 +120,7 @@
             <button class="button danger-button" id="uninstall-confirm" data-text="moveToTrash" hidden></button>
           </div>
           <p class="review-status" id="uninstall-status" role="status"></p>
-          <pre id="uninstall-output" tabindex="0" data-label="previewLog" hidden></pre>
+          <div id="uninstall-output" class="review-list" hidden></div>
         </article>
         <article class="surface table-card">
           <header class="section-header table-tools"><div><h2 data-text="installedApps"></h2><p id="app-count"></p></div><div class="action-row">
@@ -136,7 +137,7 @@
           <article class="surface maintenance-card" id="clean-card">
             <span class="metric-icon processor"><span class="icon icon-maintenance" aria-hidden="true"></span></span>
             <h2 data-text="clean"></h2><p data-text="cleanDescription"></p>
-            <div class="action-row"><button class="button primary" data-preview="clean" data-text="previewClean"></button><button class="button" data-run-maintenance="clean" data-text="runMaintenance" hidden></button></div>
+            <div class="action-row"><button class="button primary" data-preview="clean" data-text="previewClean"></button><label><input type="checkbox" id="system-clean"> <span data-text="includeSystem"></span></label></div>
           </article>
           <article class="surface maintenance-card" id="optimize-card">
             <span class="metric-icon memory"><span class="icon icon-chip" aria-hidden="true"></span></span>
@@ -148,7 +149,14 @@
         <article class="surface transcript" id="preview-results" hidden>
           <header class="section-header"><div><h2 id="preview-title"></h2><p id="preview-summary"></p></div><button class="button small" id="copy-preview" data-text="copy"></button></header>
           <dl id="preview-facts" class="preview-facts" hidden></dl>
-          <pre id="preview-output" tabindex="0" data-label="previewLog"></pre>
+          <div class="plan-bar" id="plan-bar" hidden>
+            <input id="plan-search" type="search" data-placeholder="filterItems" data-label="filterItems">
+            <button class="button small" id="select-visible" data-text="selectVisible"></button>
+            <button class="button small" id="clear-selected" data-text="clear"></button>
+          </div>
+          <div id="preview-output" class="review-list"></div>
+          <footer class="plan-footer" id="plan-footer" hidden><strong id="selection-total" role="status"></strong>
+            <button class="button primary" data-run-maintenance="clean" data-text="cleanSelected"></button></footer>
         </article>
       </section>
 

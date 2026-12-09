@@ -15,6 +15,7 @@ const state = {
   scan: null,
   scanStack: [],
   scanJob: null,
+  trashBusy: false,
   folderPickerOpen: false,
   largest: false,
   entryLimit: 60,
@@ -127,10 +128,10 @@ function humanSize(value, scanStatus) {
 
 function updateHeaderActions() {
   $("choose-folder").hidden = state.page !== "storage";
-  $("choose-folder").disabled = !!state.scanJob || state.folderPickerOpen;
+  $("choose-folder").disabled = !!state.scanJob || state.trashBusy || state.folderPickerOpen;
   $("choose-first-folder").disabled = $("choose-folder").disabled;
   $("refresh").hidden = state.page === "maintenance" || (state.page === "storage" && !state.scan);
-  $("refresh").disabled = (state.page === "storage" && !!state.scanJob) ||
+  $("refresh").disabled = (state.page === "storage" && (!!state.scanJob || state.trashBusy)) ||
     (state.page === "apps" && state.loadingApps) || (state.page === "history" && state.loadingHistory);
 }
 
@@ -337,7 +338,7 @@ async function pickFolder() {
 }
 
 async function scan(path, mode) {
-  if (state.scanJob) return;
+  if (state.scanJob || state.trashBusy) return;
   const job = { cancelled: false };
   state.scanJob = job;
   $("storage").dataset.state = "loading";
@@ -350,6 +351,7 @@ async function scan(path, mode) {
     if (!Array.isArray(data.entries) || typeof data.path !== "string") throw new Error(t("scanFailed"));
     if (mode === "new") state.scanStack = [];
     if (mode === "deeper" && state.scan) state.scanStack.push(state.scan);
+    if (mode === "back") state.scanStack.pop();
     state.scan = data;
     resetStorageList();
     $("storage").dataset.state = "ready";
@@ -384,12 +386,8 @@ function resetStorageList() {
 }
 
 function scanBack() {
-  if (state.scanJob || !state.scanStack.length) return;
-  state.scan = state.scanStack.pop();
-  resetStorageList();
-  $("storage").dataset.state = "ready";
-  notice("storage");
-  renderStorage();
+  if (state.scanJob || state.trashBusy || !state.scanStack.length) return;
+  scan(state.scanStack[state.scanStack.length - 1].path, "back");
 }
 
 function showScanDistribution(entries) {
@@ -420,7 +418,7 @@ function renderStorage() {
   const data = state.scan;
   const entries = [...data.entries].sort((a, b) => b.size - a.size);
   const source = state.largest ? (data.large_files ?? []) : entries;
-  $("scan-back").disabled = !state.scanStack.length || !!state.scanJob;
+  $("scan-back").disabled = !state.scanStack.length || !!state.scanJob || state.trashBusy;
   $("scan-path").textContent = data.path;
   $("scan-path").title = data.path;
   $("scan-total").textContent = humanSize(data.total_size, data.scan_status);
@@ -440,14 +438,44 @@ function renderStorage() {
     row.dataset.entry = item.name;
     const action = element("td", "row-action");
     const control = button(t(item.is_dir ? "open" : "reveal"), () => item.is_dir ? scan(item.path, "deeper") : reveal(item.path, "storage"));
-    control.disabled = !!state.scanJob && item.is_dir;
+    control.disabled = !!state.scanJob || state.trashBusy;
     control.setAttribute("aria-label", control.textContent + " " + item.name);
-    action.append(control);
+    const trash = button(t("moveToTrash"), () => trashItem(item));
+    trash.setAttribute("aria-label", t("moveToTrash") + " " + item.name);
+    trash.disabled = control.disabled || item.scan_status === "unavailable";
+    trash.classList.add("trash-link");
+    action.append(control, trash);
     row.append(cellName(item.name, state.largest ? item.path : "", item.is_dir ? "folder" : "file"),
       element("td", "number", humanSize(item.size, item.scan_status)), action);
     return row;
   });
   $("entry-rows").replaceChildren(...rows);
+}
+
+function invalidateHistory() {
+  state.history = null;
+  $("history").dataset.state = "idle";
+}
+
+async function trashItem(item) {
+  if (state.trashBusy || state.scanJob) return;
+  state.trashBusy = true;
+  renderStorage();
+  updateHeaderActions();
+  try {
+    const warning = await request("trash", { path: item.path });
+    if (warning === false) return;
+    invalidateHistory();
+    state.trashBusy = false;
+    await scan(state.scan.path, "reload");
+    if ($("storage").dataset.state !== "error") notice("storage", t("trashed") + " · " + item.name + (warning ? " · " + warning : ""));
+  } catch (error) {
+    notice("storage", errorText(error), "error");
+  } finally {
+    state.trashBusy = false;
+    renderStorage();
+    updateHeaderActions();
+  }
 }
 
 async function reveal(path, page) {
@@ -523,40 +551,32 @@ function plainTranscript(text) {
     .replace(/\r/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim();
 }
 
-function renderPreviewFacts({ kind, output }) {
-  const values = [];
-  if (kind === "clean") {
-    const space = /Potential space:[ \t]*([\d.]+[ \t]*[KMGTPE]?B\+?)(?:[ \t]*·[ \t]*([\d,]+)[ \t]+items?)?/.exec(output);
-    if (space?.[1]) values.push(["estimatedSpace", space[1]]);
-    if (space?.[2]) values.push(["candidateItems", space[2]]);
-  } else {
-    const tasks = /Would apply[ \t]+([\d,]+)[ \t]+optimizations?/.exec(output);
-    if (tasks?.[1]) values.push(["plannedTasks", tasks[1]]);
-  }
-  $("preview-facts").hidden = values.length === 0;
-  $("preview-facts").replaceChildren(...values.map(([label, value]) => {
-    const item = element("div");
-    item.append(element("dt", "", t(label)), element("dd", "", value));
-    return item;
-  }));
-}
-
 function renderPreview() {
-  for (const el of document.querySelectorAll("[data-preview]")) el.disabled = !!state.previewJob || state.maintenancePending;
+  const plan = state.preview;
+  const busy = !!state.previewJob || state.maintenancePending;
+  for (const el of document.querySelectorAll("[data-preview], #system-clean")) el.disabled = busy;
   for (const el of document.querySelectorAll("[data-run-maintenance]")) {
-    el.hidden = state.preview?.kind !== el.dataset.runMaintenance || !!state.preview?.executed;
-    el.disabled = !!state.previewJob || state.maintenancePending;
+    el.hidden = plan?.kind !== el.dataset.runMaintenance || !!plan?.executed;
+    el.disabled = busy;
   }
-  $("preview-results").hidden = !state.preview;
-  $("copy-preview").textContent = t("copy");
-  if (state.preview) {
-    $("preview-title").textContent = t(state.preview.executed ? "maintenanceResult" : state.preview.kind + "Preview");
-    $("preview-summary").textContent = t(state.preview.executed
-      ? (state.preview.ok ? "maintenanceDone" : "maintenanceFailed") : "previewCompleted");
-    if (state.preview.executed) $("preview-facts").hidden = true;
-    else renderPreviewFacts(state.preview);
-    $("copy-preview").hidden = !!state.preview.executed;
-    $("preview-output").textContent = state.preview.output;
+  $("preview-results").hidden = !plan;
+  $("copy-preview").hidden = plan?.kind !== "optimize" || !!plan?.executed;
+  $("preview-facts").hidden = true;
+  $("plan-bar").hidden = $("plan-footer").hidden = !plan || plan.kind !== "clean" || !!plan.executed;
+  $("plan-search").disabled = busy;
+  if (!plan) return;
+  $("preview-title").textContent = t(plan.executed ? "maintenanceResult" : plan.kind + "Preview");
+  $("preview-summary").textContent = t(plan.executed ? (plan.ok ? "maintenanceDone" : "partialCompletion")
+    : plan.kind === "clean" ? "chooseItems" : "previewCompleted");
+  if (plan.kind === "clean") {
+    if (plan.executed) {
+      const n = plan.outcomes.filter(row => row.status === "removed").length;
+      $("preview-summary").textContent = count(n, "removedCount") + " · " + count(plan.outcomes.length - n, "retainedCount");
+      $("preview-output").replaceChildren(resultPaths(plan.outcomes));
+    } else cleanGroups(plan);
+  } else {
+    $("preview-output").replaceChildren(optimizeItems(plan.output, plan.executed));
+    if (!$("preview-output").childElementCount) $("preview-output").append(element("p", "table-empty", t("noTaskResults")));
   }
 }
 
@@ -569,10 +589,12 @@ async function preview(kind) {
   renderPreview();
   notice("maintenance", t("previewWorking"), "working");
   try {
-    const output = plainTranscript(await request("preview", { kind }));
+    const response = await request("preview", { kind, system: $("system-clean").checked });
     if (!job.cancelled) {
-      if (!output) throw new Error(t("previewFailed"));
-      state.preview = { kind, output };
+      $("plan-search").value = "";
+      $("preview-output").replaceChildren();
+      state.preview = kind === "clean" ? { kind, items: response.map((item, id) => ({...item, id})), selected: new Set() }
+        : { kind, output: plainTranscript(response) };
       $("maintenance").dataset.state = "ready";
       notice("maintenance");
     }
@@ -606,15 +628,16 @@ async function runMaintenance(kind) {
   notice("maintenance", t("maintenanceRunning"), "working");
   $("stop-preview").hidden = true;
   try {
-    const result = await request("runMaintenance", { kind });
+    const result = await request("runMaintenance", { kind, selected: [...(state.preview.selected ?? [])] });
     if (result === false) {
       notice("maintenance");
       return;
     }
-    state.preview = { kind, output: plainTranscript(result.output), executed: true, ok: result.ok };
+    const ok = kind === "clean" ? !result.message && result.outcomes.every(row => row.status === "removed") : result.ok;
+    state.preview = { kind, output: plainTranscript(result.output || ""), outcomes: result.outcomes, executed: true, ok };
+    invalidateHistory();
     $("maintenance").dataset.state = "result";
-    notice("maintenance", result.ok ? t("maintenanceDone") : t("maintenanceFailed") + " " + result.message,
-      result.ok ? "info" : "error");
+    notice("maintenance", ok ? "" : t("partialCompletion") + " " + (result.message || ""), ok ? "info" : "error");
   } catch (error) {
     state.preview = null;
     notice("maintenance", t("maintenanceFailed") + " · " + errorText(error), "error");
@@ -639,8 +662,23 @@ function renderUninstall() {
   $("uninstall-close").disabled = state.uninstallBusy;
   $("uninstall-close").textContent = t(app.phase === "done" ? "close" : "cancel");
   $("uninstall-status").textContent = app.message;
-  $("uninstall-output").hidden = !app.output;
-  $("uninstall-output").textContent = app.output || "";
+  const details = $("uninstall-output");
+  details.replaceChildren();
+  details.hidden = !app.groups && !app.output;
+  if (app.phase === "ready") {
+    for (const [key, paths] of Object.entries(app.groups || {})) {
+      const section = element("details", "plan-group");
+      section.open = key === "application";
+      const title = element("summary");
+      title.append(element("strong", "group-label", t("uninstall_" + key)), element("span", "chip", String(paths.length)));
+      section.append(title, ...paths.map(path => element("div", "result-line", path)));
+      details.append(section);
+    }
+  } else if (app.output) {
+    const diagnostic = element("details", "plan-group");
+    diagnostic.append(element("summary", "", t("details")), element("pre", "", app.output));
+    details.append(diagnostic);
+  }
 }
 
 async function closeUninstall() {
@@ -670,15 +708,15 @@ async function reviewUninstall() {
   app.message = t("uninstallWorking");
   renderUninstall();
   try {
-    app.output = plainTranscript(await request("uninstallPreview", {
+    app.groups = await request("uninstallPreview", {
       path: app.path, bundleID: app.bundle_id, keepData: $("uninstall-keep-data").checked
-    }));
+    });
     app.phase = "ready";
     app.message = t("uninstallReady");
   } catch (error) {
     app.phase = "error";
-    app.output = errorText(error);
-    app.message = t("uninstallError");
+    app.output = plainTranscript(errorText(error));
+    app.message = app.output.includes("授权") || /authorization/i.test(app.output) ? app.output : t("uninstallError");
   } finally {
     state.uninstallBusy = false;
     renderUninstall();
@@ -706,14 +744,15 @@ async function confirmUninstall() {
   try {
     const result = await request("uninstallConfirm");
     if (result === false) return;
+    invalidateHistory();
     app.phase = "done";
     app.output = plainTranscript(result);
     app.message = t("uninstallDone");
     await loadApps();
   } catch (error) {
     app.phase = "error";
-    app.output = errorText(error);
-    app.message = t("uninstallError");
+    app.output = plainTranscript(errorText(error));
+    app.message = app.output.includes("授权") || /authorization/i.test(app.output) ? app.output : t("uninstallError");
   } finally {
     state.uninstallBusy = false;
     renderUninstall();
@@ -815,6 +854,12 @@ $("show-entries").addEventListener("click", () => { state.entryLimit += 60; rend
 $("refresh").addEventListener("click", refresh);
 $("app-search").addEventListener("input", renderApps);
 $("app-sort").addEventListener("change", renderApps);
+$("plan-search").addEventListener("input", () => cleanGroups(state.preview));
+$("select-visible").addEventListener("click", () => {
+  for (const item of cleanMatches(state.preview)) if (item.selectable) state.preview.selected.add(item.id);
+  cleanGroups(state.preview);
+});
+$("clear-selected").addEventListener("click", () => { state.preview.selected.clear(); cleanGroups(state.preview); });
 $("stop-preview").addEventListener("click", stopPreview);
 $("copy-preview").addEventListener("click", copyPreview);
 document.addEventListener("visibilitychange", syncWatch);

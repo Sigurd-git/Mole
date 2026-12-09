@@ -5,14 +5,14 @@ Burrow is a macOS desktop companion for this Mole CLI fork. It uses an AppKit wi
 | Page | What you can do |
 | --- | --- |
 | Overview | Follow live CPU, memory, storage and network readings. Sort the process sample and load it ten rows at a time. |
-| Storage | Choose a folder, compare measured sizes, open subfolders, list large files and reveal items in Finder. |
+| Storage | Choose a folder, compare measured sizes, open subfolders, list large files and move a reviewed item to the Trash. |
 | Applications | Search the inventory, review a selected app and its files, choose whether to keep personal data, and move eligible apps to the Trash. |
-| Maintenance | Preview cleanup and optimization, confirm execution, and review the result in the window. |
+| Maintenance | Filter cleanup candidates, select categories or individual files, and review the outcome for each selection. Inspect optimization tasks before running them. |
 | Activity | Review recent sessions from the CLI's operation history. |
 
-The menu bar displays live CPU use and macOS memory pressure while Burrow is running. Its popover shows memory, storage, network activity, and the busiest sampled processes. Closing the main window keeps the menu bar running.
+The menu bar displays live CPU use, memory use percentage and macOS memory pressure while Burrow is running. Its popover shows memory, storage, network activity, and the busiest sampled processes. Closing the main window keeps the menu bar running.
 
-Burrow runs the bundled CLI with user permissions. Cleanup and optimization skip administrator-only tasks. GUI uninstall supports ordinary apps that can be moved to the Trash without administrator or Homebrew access. The window shows a refusal when a selected app requires either.
+Burrow requests administrator authorization for protected uninstalls and system maintenance through a native password dialog. The CLI runs as the current user and sudo scopes authorization to the operation’s private session. System cleanup scanning is opt-in. Cleanup rechecks each selection before permanently removing it. Owner-managed items and overlapping parent directories are shown for review. Storage and application removal use the Trash.
 
 ## Build and run
 

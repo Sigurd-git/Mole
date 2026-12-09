@@ -311,6 +311,10 @@ main() {
     elif ensure_sudo_session "System optimization requires admin access"; then
         MOLE_OPTIMIZE_SUDO_AVAILABLE="true"
     else
+        if [[ "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+            echo "BURROW_AUTH_DENIED" >&2
+            return 1
+        fi
         opt_msg "Skipping sudo-required optimizations: admin access not granted"
     fi
 
@@ -322,6 +326,9 @@ main() {
         health_name=${MOLE_OPTIMIZE_HEALTH_NAMES[$index]}
         announce_action "$health_name"
         execute_optimization "$action"
+        if [[ "${MOLE_DESKTOP_USER_SCOPE:-}" == 1 || "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+            printf 'BURROW_OPTIMIZE\t%s\t%s\t%s\n' "$action" "$health_name" "${MOLE_OPTIMIZE_RESULT_OUTCOMES[index]:-unavailable}"
+        fi
     done
 
     if [[ "$(optimize_outcome_total)" -ne ${#MOLE_OPTIMIZE_ACTIONS[@]} ]]; then

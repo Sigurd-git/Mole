@@ -114,6 +114,11 @@ request_sudo_access() {
         return 0
     fi
 
+    if [[ "${BURROW_AUTH_SESSION:-0}" == 1 && -n "${SUDO_ASKPASS:-}" ]]; then
+        /usr/bin/sudo -A -v
+        return $?
+    fi
+
     # Detect if running in TTY environment
     local tty_path="/dev/tty"
     local is_gui_mode=false

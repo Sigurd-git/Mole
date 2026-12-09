@@ -94,22 +94,30 @@ final class CLICommand {
         self.completion = completion
     }
 
-    func start(executable: URL, arguments: [String], input: Pipe? = nil, onLine: ((String) -> Void)? = nil) throws {
+    func start(executable: URL, arguments: [String], input: Pipe? = nil, authorize: Bool = false, onLine: ((String) -> Void)? = nil) throws {
         let out = Pipe()
         let err = Pipe()
-        process.executableURL = executable
-        process.arguments = arguments
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS")
+        process.executableURL = authorize ? helpers.appendingPathComponent("session") : executable
+        process.arguments = authorize ? [executable.path] + arguments : arguments
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.standardInput = (input as Any?) ?? FileHandle.nullDevice
         process.standardOutput = out
         process.standardError = err
 
         var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
         environment["TERM"] = "dumb"
         environment["NO_COLOR"] = "1"
         environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
         environment["MOLE_DESKTOP_USER_SCOPE"] = "1"
+        environment.removeValue(forKey: "BURROW_AUTH_SESSION")
+        environment.removeValue(forKey: "SUDO_ASKPASS")
+        if authorize {
+            environment["BURROW_AUTH_SESSION"] = "1"
+            if arguments.first == "optimize" { environment["MOLE_DESKTOP_USER_SCOPE"] = "0" }
+            environment["SUDO_ASKPASS"] = helpers.appendingPathComponent("askpass").path
+        }
         environment.removeValue(forKey: "MOLE_DRY_RUN")
         environment.removeValue(forKey: "MOLE_DELETE_MODE")
         environment.removeValue(forKey: "BASH_ENV")

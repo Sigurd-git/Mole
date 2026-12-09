@@ -2689,14 +2689,26 @@ _batch_preview_and_confirm() {
         # Burrow renders this exact review before it can answer on the same
         # subprocess pipe. EOF, a timeout, and malformed replies never consent.
         if [[ -n "${desktop_review_nonce:-}" ]]; then
-            if [[ ${#sudo_apps[@]} -gt 0 || ${#brew_cask_apps[@]} -gt 0 ]]; then
-                log_error "This application requires administrator or Homebrew access. No files were removed."
-                return 3
-            fi
+            local group value
+            for group in application related system review kept personal; do
+                case "$group" in
+                    application) value="$app_path" ;;
+                    related) value="${_review_auto_files[0]:-}" ;;
+                    system) value="$system_files" ;;
+                    review) value="$review_system_display" ;;
+                    kept) value="${kept_data:-}" ;;
+                    personal) value="${removed_data:-}" ;;
+                esac
+                [[ -n "$value" ]] || continue
+                printf 'BURROW_REVIEW %s %s %s\n' "$desktop_review_nonce" "$group" "$(printf '%s' "$value" | /usr/bin/base64 | tr -d '\n')"
+            done
             printf '%s\n' "BURROW_UNINSTALL_READY $desktop_review_nonce"
             local desktop_answer=""
             IFS= read -r -t 300 desktop_answer &&
                 [[ "$desktop_answer" == "confirm $desktop_review_nonce" ]] || return 2
+            if [[ "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+                export MOLE_DESKTOP_USER_SCOPE=0
+            fi
             break
         fi
 

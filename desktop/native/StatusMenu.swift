@@ -47,7 +47,7 @@ final class StatusMenu: NSObject {
 
     func update(_ line: String?) {
         model.snapshot = line.flatMap { try? JSONDecoder().decode(MenuSnapshot.self, from: Data($0.utf8)) }
-        let title = "CPU " + model.cpu + "  " + localized("MEM", "内存") + " " + model.pressure
+        let title = "CPU " + model.cpu + "  " + localized("MEM", "内存") + " " + model.memoryPercent + " · " + model.pressure
         item.button?.attributedTitle = NSAttributedString(string: title, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize(for: .small), weight: .medium)
         ])
@@ -77,6 +77,10 @@ private final class StatusMenuModel: ObservableObject {
     var cpu: String {
         guard let cpu = snapshot?.cpu, cpu.logical_cpu > 0 else { return "—" }
         return pct(cpu.usage)
+    }
+    var memoryPercent: String {
+        guard let memory = snapshot?.memory, memory.total > 0 else { return "—" }
+        return pct(memory.used_percent)
     }
     var pressure: String {
         switch snapshot?.memory.pressure {
@@ -116,7 +120,7 @@ private struct StatusMenuView: View {
             }
             HStack(spacing: 10) {
                 metric("CPU", model.cpu, nil, data?.cpu.usage)
-                metric(localized("Memory pressure", "内存压力"), model.pressure,
+                metric(localized("Memory", "内存") + " · " + model.pressure, model.memoryPercent,
                        data.flatMap { $0.memory.total > 0 ? size($0.memory.used) + " / " + size($0.memory.total) : nil },
                        data?.memory.used_percent)
             }

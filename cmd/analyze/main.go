@@ -103,6 +103,20 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 func main() {
+	if os.Getenv("MOLE_DESKTOP_USER_SCOPE") == "1" && len(os.Args) == 4 && os.Args[1] == "--burrow-trash" {
+		path, expected := os.Args[2], os.Args[3]
+		audit := newDeleteAudit(nil)
+		audit.begin()
+		err := trashReviewedItem(path, expected)
+		audit.record(path, err)
+		audit.end()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(audit.warning())
+		return
+	}
 	if code, keepGoing := parseArgs(os.Args[1:], os.Stdout, os.Stderr); !keepGoing {
 		os.Exit(code)
 	}

@@ -26,8 +26,8 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
                 )
             case .optimize:
                 return localized(
-                    "Burrow will recheck available maintenance tasks and skip those that require administrator access.",
-                    "Burrow 会重新检查维护项目，并跳过需要管理员权限的项目。"
+                    "Burrow will check available maintenance tasks and ask for administrator authorization when needed.",
+                    "Burrow 会重新检查维护项目，需要管理员权限时将请求授权。"
                 )
             }
         }
@@ -44,6 +44,9 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     var statusChanged: ((String?) -> Void)?
     private var uninstall: DesktopUninstall?
     private var lastPreview: (kind: Maintenance, output: String)?
+    private var cleanup: CleanupReview?
+    private var scanRoot: URL?
+    private var diskItems: [String: FileIdentity] = [:]
     private var panelPending = false
     weak var webView: WKWebView?
     weak var window: NSWindow?
@@ -87,11 +90,39 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         case "chooseFolder":
             chooseFolder(reply)
         case "scan":
-            guard let folder = fileURL(body["path"], requireDirectory: true) else {
+            guard jobs["trash"] == nil, let folder = fileURL(body["path"], requireDirectory: true),
+                  let root = scanRoot?.resolvingSymlinksInPath().path,
+                  root == "/" || folder.resolvingSymlinksInPath().path == root || folder.resolvingSymlinksInPath().path.hasPrefix(root + "/") else {
                 reply(nil, localized("This folder is no longer available.", "此文件夹已无法访问。"))
                 return
             }
-            run("scan", ["analyze", "--json", "--", folder.path], deadline: 180, reply: reply)
+            diskItems.removeAll()
+            run("scan", ["analyze", "--json", "--", folder.path], deadline: 180) { output, error in
+                if let text = output as? String, let data = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] {
+                    for key in ["entries", "large_files"] {
+                        for item in data[key] as? [[String: Any]] ?? [] {
+                            guard let path = item["path"] as? String, path != folder.path,
+                                  path.hasPrefix(folder.path == "/" ? "/" : folder.path + "/"),
+                                  item["scan_status"] as? String != "unavailable" else { continue }
+                            self.diskItems[path] = FileIdentity(path)
+                        }
+                    }
+                }
+                reply(output, error)
+            }
+        case "trash":
+            guard let path = body["path"] as? String, let id = diskItems[path],
+                  jobs["scan"] == nil, jobs["trash"] == nil, FileIdentity(path)?.token == id.token else {
+                reply(nil, localized("This item changed. Refresh the folder and try again.", "项目已变动，请刷新目录后重试。"))
+                return
+            }
+            confirm(title: localized("Move to the Trash?", "移到废纸篓？"), explanation: path + "\n\n" +
+                        localized("You can put it back from the Trash.", "移入后可以在废纸篓中选择「放回原处」。"),
+                    action: localized("Move to Trash", "移到废纸篓"), fixturePath: path, reply: reply) {
+                guard self.diskItems[path]?.token == id.token else { reply(false, nil); return }
+                let analyzer = self.cli.deletingLastPathComponent().appendingPathComponent("bin/analyze-go")
+                self.run("trash", ["--burrow-trash", path, id.token], deadline: 120, executable: analyzer, reply: reply)
+            }
         case "apps":
             run("apps", ["uninstall", "--list"], deadline: 90, reply: reply)
         case "history":
@@ -101,7 +132,24 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
                 reply(nil, localized("Invalid preview.", "预览请求无效。"))
                 return
             }
+            guard jobs["maintenance"] == nil, jobs["preview"] == nil else { reply(nil, localized("Busy", "操作进行中")); return }
             lastPreview = nil
+            cleanup = nil
+            if kind == .clean {
+                do {
+                    let plan = try CleanupReview(system: body["system"] as? Bool == true)
+                    let worker = cli.deletingLastPathComponent().appendingPathComponent("bin/burrow-clean.sh")
+                    run("preview", ["scan", plan.directory.path, plan.system ? "system" : "user"], deadline: 300, executable: worker, authorize: plan.system) { _, error in
+                        guard error == nil else { reply(nil, error); return }
+                        do {
+                            try plan.load()
+                            self.cleanup = plan
+                            reply(plan.items.map(\.payload), nil)
+                        } catch { reply(nil, error.localizedDescription) }
+                    }
+                } catch { reply(nil, error.localizedDescription) }
+                return
+            }
             run("preview", [kind.rawValue, "--dry-run"], deadline: 180) { output, error in
                 if let text = output as? String { self.lastPreview = (kind, text) }
                 reply(output, error)
@@ -115,14 +163,18 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             NSPasteboard.general.setString(lastPreview.output, forType: .string)
             reply(true, nil)
         case "runMaintenance":
-            guard let kind = maintenance(body["kind"]), lastPreview?.kind == kind,
+            if maintenance(body["kind"]) == .clean {
+                runCleanup(body, reply: reply)
+                return
+            }
+            guard let kind = maintenance(body["kind"]), kind == .optimize, lastPreview?.kind == kind,
                   uninstall == nil, jobs["maintenance"] == nil else {
                 reply(nil, localized("Complete a preview before continuing.", "请先完成预览。"))
                 return
             }
             confirm(title: kind.title, explanation: kind.explanation, action: localized("Run", "执行"), reply: reply) {
                 self.lastPreview = nil
-                self.run("maintenance", [kind.rawValue], deadline: 240, reportResult: true, reply: reply)
+                self.run("maintenance", [kind.rawValue], deadline: 300, reportResult: true, authorize: true, reply: reply)
             }
         case "uninstallPreview":
             beginUninstall(body, reply: reply)
@@ -201,6 +253,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
     private func chooseFolder(_ reply: @escaping Reply) {
         #if BURROW_SMOKE_TEST
         if let chosenFixture {
+            scanRoot = chosenFixture
             reply(chosenFixture.path, nil)
             return
         }
@@ -219,11 +272,12 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         panel.resolvesAliases = true
         panel.beginSheetModal(for: window) { response in
             self.panelPending = false
+            if response == .OK { self.scanRoot = panel.url }
             reply(response == .OK ? panel.url?.path : nil, nil)
         }
     }
 
-    private func run(_ name: String, _ arguments: [String], deadline: TimeInterval, reportResult: Bool = false, reply: @escaping Reply) {
+    private func run(_ name: String, _ arguments: [String], deadline: TimeInterval, reportResult: Bool = false, executable: URL? = nil, authorize: Bool = false, reply: @escaping Reply) {
         guard jobs[name] == nil else {
             reply(nil, localized("This operation is already running.", "此操作正在运行。"))
             return
@@ -247,10 +301,30 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             }
         }
         do {
-            try command.start(executable: cli, arguments: arguments)
+            try command.start(executable: executable ?? cli, arguments: arguments, authorize: authorize)
             jobs[name] = command
         } catch {
             reply(nil, error.localizedDescription)
+        }
+    }
+
+    private func runCleanup(_ body: [String: Any], reply: @escaping Reply) {
+        guard let plan = cleanup, let ids = body["selected"] as? [Int], jobs["maintenance"] == nil,
+              uninstall == nil, let items = try? plan.selection(ids) else {
+            reply(nil, localized("Scan and select items first.", "请先扫描并勾选项目。"))
+            return
+        }
+        let summary = localized("Permanently clean the selected items?", "永久清理选中的项目？")
+        let detail = "\(items.count)" + localized(" selected. Changed or busy items will be kept.", " 项已选。已变动或正在使用的项目会保留。")
+        confirm(title: summary, explanation: detail, action: localized("Clean", "清理"), fixturePath: items.count == 1 ? items[0].path : nil, reply: reply) {
+            guard self.cleanup === plan else { reply(false, nil); return }
+            do { try plan.writeSelection(items) } catch { reply(nil, error.localizedDescription); return }
+            self.cleanup = nil
+            let worker = self.cli.deletingLastPathComponent().appendingPathComponent("bin/burrow-clean.sh")
+            self.run("maintenance", ["apply", plan.directory.path, plan.system ? "system" : "user"], deadline: 300, executable: worker, authorize: plan.system) { _, error in
+                do { reply(["outcomes": try plan.outcomes(items), "message": error ?? ""], nil) }
+                catch { reply(nil, error.localizedDescription) }
+            }
         }
     }
 
@@ -306,6 +380,9 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         let error = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         let output = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = error.isEmpty ? output : error
+        if detail.contains("BURROW_AUTH_DENIED") {
+            return localized("Authorization was declined. Retry or scan user files only.", "授权未通过。可以重试，或只扫描用户文件。")
+        }
         let suffix = detail.isEmpty ? "" : "\n" + String(detail.suffix(800))
         return localized("Mole exited with status ", "Mole 的退出状态为 ") + String(result.status) + "." + suffix
     }
@@ -349,7 +426,8 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
         #if BURROW_SMOKE_TEST
         if let smoke {
-            let confirmFixture = fixturePath == smoke.uninstallFixture.path && ProcessInfo.processInfo.environment["MOLE_TEST_NO_AUTH"] == "1"
+            let allowed = [smoke.uninstallFixture.path, smoke.fixture.appendingPathComponent("Project α").path, ProcessInfo.processInfo.environment["BURROW_SMOKE_CLEAN"]]
+            let confirmFixture = fixturePath != nil && allowed.contains(fixturePath) && ProcessInfo.processInfo.environment["MOLE_TEST_NO_AUTH"] == "1"
             DispatchQueue.main.async { alert.buttons[confirmFixture ? 0 : 1].performClick(nil) }
         }
         #endif
