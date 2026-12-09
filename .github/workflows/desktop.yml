@@ -1,0 +1,83 @@
+name: Desktop macOS
+
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - 'mole'
+      - 'bin/**'
+      - 'lib/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'mole'
+      - 'bin/**'
+      - 'lib/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-macos-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Native UI (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build and verify the universal app
+        run: |
+          app="$RUNNER_TEMP/Burrow.app"
+          desktop/build.sh "$app"
+          for binary in "$app/Contents/MacOS/Burrow" "$app/Contents/Resources/CLI/bin/"*-go; do
+            xcrun lipo -verify_arch arm64 x86_64 "$binary"
+          done
+          /usr/bin/codesign --verify --deep --strict "$app"
+
+      - name: Exercise the native window with Mole
+        run: desktop/tests/run.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/burrow-smoke"
+
+      - name: Run the Go suites on macOS
+        env:
+          MOLE_TEST_NO_AUTH: "1"
+        run: go test ./...
+
+      - name: Archive the app
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/Burrow-macos-universal.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Burrow-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/Burrow-macos-universal.zip
+            ${{ runner.temp }}/burrow-smoke/overview.png
+            ${{ runner.temp }}/burrow-smoke/smoke.json
+          if-no-files-found: error
