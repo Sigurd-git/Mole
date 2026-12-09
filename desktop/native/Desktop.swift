@@ -75,8 +75,8 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
 
         #if BURROW_SMOKE_TEST
-        if operation == "captureCleanup", let smoke, let webView {
-            smoke.captureCleanup(in: webView, reply: reply)
+        if ["captureCleanup", "captureUninstall"].contains(operation), let smoke, let webView {
+            smoke.captureReview(in: webView, name: operation == "captureCleanup" ? "cleanup" : "uninstall", reply: reply)
             return
         }
         #endif

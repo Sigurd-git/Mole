@@ -66,6 +66,7 @@ function t(key) {
 
 Object.assign(copy, chinese ? {
   cleanDescription: "按类别检查缓存和临时文件，勾选想要清理的项目。", optimizeDescription: "检查系统维护任务，查看可执行项目和处理结果。",
+  uninstallInProgress: "请在确认窗口中继续。需要管理员权限时，Burrow 会弹出授权窗口。",
   remainingFiles: "仍在原处的关联文件", uninstallLimited: "先核对应用和关联文件。需要管理员权限时，Burrow 会请求授权。",
   brewManaged: "此应用由 Homebrew 管理。", adminAfterReview: "确认后将申请管理员授权。",
   authRetry: "授权未通过，已保留你的选择。可以重新授权，或取消勾选系统项目。",
@@ -79,6 +80,7 @@ Object.assign(copy, chinese ? {
   applied: "已执行", planned: "可执行", unchanged: "无需更改", skipped: "已跳过", attention: "需检查", failed: "失败"
 } : {
   cleanDescription: "Review caches and temporary files by category, then choose what to clean.",
+  uninstallInProgress: "Continue in the confirmation sheet. Burrow will ask for a password if needed.",
   remainingFiles: "Associated files still present", uninstallLimited: "Review the app and its associated files. Burrow will ask for administrator access when needed.",
   brewManaged: "Homebrew manages this application.", adminAfterReview: "Administrator authorization follows confirmation.",
   authRetry: "Authorization was declined. Your selection is saved. Retry or uncheck system items.",

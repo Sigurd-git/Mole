@@ -94,4 +94,6 @@ jobs:
             ${{ runner.temp }}/burrow-smoke/overview.png
             ${{ runner.temp }}/burrow-smoke/cleanup.png
             ${{ runner.temp }}/burrow-smoke/smoke.json
+            ${{ runner.temp }}/burrow-smoke/authorization/uninstall.png
+            ${{ runner.temp }}/burrow-smoke/authorization/smoke.json
           if-no-files-found: error

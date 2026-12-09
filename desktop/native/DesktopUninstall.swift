@@ -128,9 +128,13 @@ final class DesktopUninstall {
             return localized("The administrator grant could not be used for this operation. The app is still installed.",
                              "本次操作未能使用管理员授权，应用仍在原处。")
         }
-        if detail.contains("Admin access denied") {
-            return localized("Authorization was cancelled or denied. The app and its data were kept. Review again to retry.",
-                             "授权已取消或未通过。应用和数据已保留，可以重新预览后再试。")
+        if detail.contains("BURROW_AUTH_CANCELLED") {
+            return localized("Authorization cancelled. The app and its data were kept.",
+                             "已取消授权，应用和数据已保留。")
+        }
+        if detail.contains("BURROW_UNINSTALL_ERROR " + nonce + " auth") {
+            return localized("Authorization was denied. Check your account password and administrator access, then review again.",
+                             "授权未通过，应用和数据已保留。请核对账户密码和管理员权限，再重新预览。")
         }
         if detail.contains("BURROW_UNINSTALL_ERROR " + nonce + " stage") {
             return localized("Burrow could not prepare the secure move to the Trash. The app is still installed.",

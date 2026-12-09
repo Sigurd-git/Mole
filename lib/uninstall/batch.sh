@@ -2796,6 +2796,9 @@ _batch_preview_and_confirm() {
         fi
 
         if ! ensure_sudo_session "$admin_prompt"; then
+            if [[ -n "${desktop_review_nonce:-}" ]]; then
+                printf 'BURROW_UNINSTALL_ERROR %s auth\n' "$desktop_review_nonce" >&2
+            fi
             echo ""
             log_error "Admin access denied"
             return 1

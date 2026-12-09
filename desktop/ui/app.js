@@ -668,7 +668,8 @@ function renderUninstall() {
   $("uninstall-status").textContent = app.message;
   const details = $("uninstall-output");
   details.replaceChildren();
-  details.hidden = app.phase !== "ready" && !(app.phase === "done" && app.remaining?.length);
+  const showPlan = app.phase === "ready" || app.phase === "confirming";
+  details.hidden = !showPlan && !(app.phase === "done" && app.remaining?.length);
   if (app.phase === "done" && app.remaining?.length) {
     details.append(element("strong", "group-label", t("remainingFiles")));
     for (const path of app.remaining) {
@@ -677,7 +678,7 @@ function renderUninstall() {
       details.append(row);
     }
   }
-  if (app.phase === "ready") {
+  if (showPlan) {
     for (const [key, paths] of Object.entries(app.groups || {})) {
       const section = element("details", "plan-group");
       section.open = key === "application";
@@ -748,10 +749,17 @@ async function confirmUninstall() {
   const app = state.uninstall;
   if (app?.phase !== "ready" || state.uninstallBusy) return;
   state.uninstallBusy = true;
+  const reviewedMessage = app.message;
+  app.phase = "confirming";
+  app.message = t("uninstallInProgress");
   renderUninstall();
   try {
     const result = await request("uninstallConfirm");
-    if (result === false) return;
+    if (result === false) {
+      app.phase = "ready";
+      app.message = reviewedMessage;
+      return;
+    }
     invalidateHistory();
     app.phase = "done";
     app.remaining = result.remaining || [];

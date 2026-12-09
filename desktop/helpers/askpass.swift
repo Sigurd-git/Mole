@@ -9,6 +9,7 @@ dialog.messageText = chinese ? "授权 Burrow 执行维护" : "Authorize Burrow"
 let reason = ProcessInfo.processInfo.environment["BURROW_AUTH_REASON"] ?? ""
 dialog.informativeText = reason + "\n\n" + (chinese ? "输入当前管理员账户的密码以继续：" : "Enter the password for administrator account ") + NSUserName()
 let password = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+password.setAccessibilityLabel(chinese ? "账户密码" : "Account password")
 dialog.accessoryView = password
 dialog.addButton(withTitle: chinese ? "授权" : "Authorize")
 dialog.addButton(withTitle: chinese ? "取消" : "Cancel").keyEquivalent = "\u{1b}"
@@ -26,6 +27,9 @@ DispatchQueue.main.async {
     }
 }
 #endif
-guard dialog.runModal() == .alertFirstButtonReturn else { exit(1) }
+guard dialog.runModal() == .alertFirstButtonReturn else {
+    FileHandle.standardError.write(Data("BURROW_AUTH_CANCELLED\n".utf8))
+    exit(1)
+}
 FileHandle.standardOutput.write(Data((password.stringValue + "\n").utf8))
 password.stringValue = ""

@@ -59,7 +59,7 @@ def run(app, smoke, base, user, password):
     endpoint = base / "dialog"
     ask.write_text("#!/usr/bin/python3\nimport socket, sys\ns=socket.socket(socket.AF_UNIX)\n"
                    f"s.connect({str(endpoint)!r})\nwith s.makefile('rb') as f: answer=f.readline()\n"
-                   "if not answer: sys.exit(1)\nsys.stdout.buffer.write(answer)\n")
+                   "if not answer: sys.stderr.write('BURROW_AUTH_CANCELLED\\n'); sys.exit(1)\nsys.stdout.buffer.write(answer)\n")
     ask.chmod(0o755)
     helper = ui / "Contents/MacOS/session"
     cli = packaged / "Contents/Resources/CLI/mole"
@@ -99,7 +99,7 @@ def run(app, smoke, base, user, password):
                             answer = password if scenario == "authorize" else "incorrect-fixture-response"
                         result = subprocess.run(command, input=answer + "\n", text=True, capture_output=True, timeout=30)
                         if scenario == "cancel":
-                            assert result.returncode == 1 and result.stdout == ""
+                            assert result.returncode == 1 and result.stdout == "" and "BURROW_AUTH_CANCELLED" in result.stderr
                         else:
                             assert result.returncode == 0 and result.stdout == answer + "\n", "Password field did not submit"
                             connection.sendall(result.stdout.encode())

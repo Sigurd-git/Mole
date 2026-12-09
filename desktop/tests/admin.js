@@ -30,10 +30,14 @@ async function review() {
 }
 for (const scenario of ["cancel", "incorrect", "authorize"]) {
   await review();
+  if (scenario === "authorize") {
+    await window.webkit.messageHandlers.burrow.postMessage({operation: "captureUninstall"});
+  }
   find("#uninstall-confirm").click();
   const expected = scenario === "authorize" ? "done" : "error";
   await wait(() => find("#uninstall-review").dataset.state === expected, scenario);
-  if (expected === "error" && !find("#uninstall-status").textContent.includes("授权已取消或未通过")) {
+  const reason = scenario === "cancel" ? "已取消授权" : "授权未通过";
+  if (expected === "error" && !find("#uninstall-status").textContent.includes(reason)) {
     throw new Error("Expected an authorization result: " + find("#uninstall-status").textContent);
   }
 }
