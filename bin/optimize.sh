@@ -320,14 +320,15 @@ main() {
 
     export FIRST_ACTION=true
     optimize_outcomes_reset
-    local index action health_name
+    local index action health_name outcome
     for ((index = 0; index < ${#MOLE_OPTIMIZE_ACTIONS[@]}; index++)); do
         action=${MOLE_OPTIMIZE_ACTIONS[$index]}
         health_name=${MOLE_OPTIMIZE_HEALTH_NAMES[$index]}
         announce_action "$health_name"
         execute_optimization "$action"
         if [[ "${MOLE_DESKTOP_USER_SCOPE:-}" == 1 || "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
-            printf 'BURROW_OPTIMIZE\t%s\t%s\t%s\n' "$action" "$health_name" "${MOLE_OPTIMIZE_RESULT_OUTCOMES[index]:-unavailable}"
+            outcome=$(optimize_outcome_for_action "$action") || return 1
+            printf 'BURROW_OPTIMIZE\t%s\t%s\t%s\n' "$action" "$health_name" "$outcome"
         fi
     done
 

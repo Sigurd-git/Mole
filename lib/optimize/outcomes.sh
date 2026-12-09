@@ -153,6 +153,17 @@ optimize_outcome_count() {
     printf '%s\n' "$count"
 }
 
+optimize_outcome_for_action() {
+    local action="$1" index
+    for ((index = 0; index < ${#MOLE_OPTIMIZE_RESULT_ACTIONS[@]}; index++)); do
+        if [[ "${MOLE_OPTIMIZE_RESULT_ACTIONS[index]}" == "$action" ]]; then
+            printf '%s\n' "${MOLE_OPTIMIZE_RESULT_OUTCOMES[index]}"
+            return 0
+        fi
+    done
+    return 1
+}
+
 optimize_outcome_total() {
     printf '%s\n' "${#MOLE_OPTIMIZE_RESULT_ACTIONS[@]}"
 }

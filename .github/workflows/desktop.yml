@@ -83,7 +83,7 @@ jobs:
         run: desktop/package.sh "$RUNNER_TEMP/Burrow.app" "$RUNNER_TEMP/Burrow-macos-universal.dmg"
 
       - name: Upload the universal DMG
-        if: matrix.runner == 'macos-26'
+        if: matrix.runner == 'macos-15-intel'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: ${{ runner.temp }}/Burrow-macos-universal.dmg
