@@ -2686,6 +2686,35 @@ _batch_preview_and_confirm() {
             removal_note+=" ${YELLOW}[Running]${NC}"
         fi
 
+        # Burrow renders this exact review before it can answer on the same
+        # subprocess pipe. EOF, a timeout, and malformed replies never consent.
+        if [[ -n "${desktop_review_nonce:-}" ]]; then
+            local group value admin=0 brew_managed=0
+            if [[ ${#sudo_apps[@]} -gt 0 || ${#brew_cask_apps[@]} -gt 0 ]]; then admin=1; fi
+            if [[ ${#brew_cask_apps[@]} -gt 0 ]]; then brew_managed=1; fi
+            printf 'BURROW_REVIEW_OPTIONS %s %s %s\n' "$desktop_review_nonce" "$admin" "$brew_managed"
+            for group in application related system review kept personal; do
+                case "$group" in
+                    application) value="$app_path" ;;
+                    related) value="${_review_auto_files[0]:-}" ;;
+                    system) value="$system_files" ;;
+                    review) value="$review_system_display" ;;
+                    kept) value="${kept_data:-}" ;;
+                    personal) value="${removed_data:-}" ;;
+                esac
+                [[ -n "$value" ]] || continue
+                printf 'BURROW_REVIEW %s %s %s\n' "$desktop_review_nonce" "$group" "$(printf '%s' "$value" | /usr/bin/base64 | tr -d '\n')"
+            done
+            printf '%s\n' "BURROW_UNINSTALL_READY $desktop_review_nonce"
+            local desktop_answer=""
+            IFS= read -r -t 300 desktop_answer &&
+                [[ "$desktop_answer" == "confirm $desktop_review_nonce" ]] || return 2
+            if [[ "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+                export MOLE_DESKTOP_USER_SCOPE=0
+            fi
+            break
+        fi
+
         # A read from a non-terminal fails and used to become an empty key,
         # which the case below treats as Enter: a script or agent could confirm
         # an uninstall nobody reviewed. Only a real terminal may answer; tests
@@ -2767,6 +2796,9 @@ _batch_preview_and_confirm() {
         fi
 
         if ! ensure_sudo_session "$admin_prompt"; then
+            if [[ -n "${desktop_review_nonce:-}" ]]; then
+                printf 'BURROW_UNINSTALL_ERROR %s auth\n' "$desktop_review_nonce" >&2
+            fi
             echo ""
             log_error "Admin access denied"
             return 1
@@ -3777,7 +3809,7 @@ batch_uninstall_applications() {
     fi
 
     # Run brew autoremove silently in background to avoid interrupting UX.
-    if [[ $brew_apps_removed -gt 0 && "${MOLE_DRY_RUN:-0}" != "1" ]]; then
+    if [[ $brew_apps_removed -gt 0 && "${MOLE_DRY_RUN:-0}" != "1" && -z "${desktop_review_nonce:-}" ]]; then
         # This background job never needs terminal input. Keeping its stdin
         # attached lets the Perl timeout fallback hand off the controlling tty
         # and suspend the foreground uninstall prompt with SIGTTIN.

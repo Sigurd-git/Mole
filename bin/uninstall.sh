@@ -2363,7 +2363,7 @@ main() {
 
     # Parse flags and collect app name arguments
     local -a app_name_args=()
-    local list_mode=0
+    local list_mode=0 desktop_review_nonce=""
     for arg in "$@"; do
         case "$arg" in
             "--help" | "-h")
@@ -2388,6 +2388,13 @@ main() {
             "--list")
                 list_mode=1
                 ;;
+            --desktop-review=*)
+                desktop_review_nonce="${arg#*=}"
+                if [[ ! "$desktop_review_nonce" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+                    echo "Invalid desktop review identifier." >&2
+                    return 1
+                fi
+                ;;
             "--whitelist")
                 echo "Unknown uninstall option: $arg" >&2
                 echo "Whitelist management is currently supported by: mo clean --whitelist / mo optimize --whitelist" >&2
@@ -2404,6 +2411,17 @@ main() {
                 ;;
         esac
     done
+
+    if [[ -n "$desktop_review_nonce" ]]; then
+        if [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 || -t 0 || -t 1 ||
+            $list_mode -ne 0 || ${#app_name_args[@]} -ne 2 ||
+            "${app_name_args[0]}" != /* ||
+            "${app_name_args[1]}" == "io.github.sigurd-git.burrow" ||
+            "${MOLE_DRY_RUN:-0}" == 1 || "$MOLE_DELETE_MODE" != trash ]]; then
+            echo "Invalid desktop uninstall request." >&2
+            return 1
+        fi
+    fi
 
     # --list short-circuits before any destructive code. Read-only path:
     # scan, resolve uninstall names, print table or JSON, exit 0.
@@ -2440,7 +2458,22 @@ main() {
         fi
 
         local MOLE_UNINSTALL_NAME_AMBIGUOUS=false
-        match_apps_by_name "${app_name_args[@]}"
+        if [[ -n "$desktop_review_nonce" ]]; then
+            local inventory_row inventory_path inventory_id
+            for inventory_row in "${apps_data[@]}"; do
+                IFS='|' read -r _ inventory_path _ inventory_id _ <<< "$inventory_row"
+                if [[ "$inventory_path" == "${app_name_args[0]}" && "$inventory_id" == "${app_name_args[1]}" ]]; then
+                    selected_apps+=("$inventory_row")
+                fi
+            done
+            if [[ ${#selected_apps[@]} -ne 1 ]]; then
+                rm -f "$apps_file" "${apps_file}.inventory" # SAFE: exact scan output and inventory sidecar
+                uninstall_abort "the selected application changed or is no longer available"
+                return 1
+            fi
+        else
+            match_apps_by_name "${app_name_args[@]}"
+        fi
         rm -f "$apps_file" "${apps_file}.inventory" # SAFE: exact scan output and inventory sidecar
 
         if [[ ${#selected_apps[@]} -eq 0 ]]; then

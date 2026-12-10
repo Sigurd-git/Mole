@@ -1,0 +1,135 @@
+"use strict";
+
+const zhGroups = {
+  "User essentials": "用户缓存与日志", "App caches": "应用缓存", "Browsers": "浏览器",
+  "Cloud & Office": "云盘与办公软件", "Developer tools": "开发工具", "Apps & utilities": "应用与实用工具",
+  "Virtualization": "虚拟化工具", "Application Support": "应用支持文件", "App leftovers": "应用残留",
+  "Device backups & firmware": "设备备份与固件", "Time Machine": "时间机器", "Large files": "大文件",
+  "Project artifacts": "项目构建产物", "System": "系统缓存与日志", "Other": "其他",
+  "User app cache": "应用缓存", "User app logs": "应用日志", "Diagnostic reports": "诊断报告",
+  "Crash reporter data": "崩溃报告", "Geod temp files": "定位服务临时文件",
+  "macOS Help system cache": "系统帮助缓存", "Maps geo tile cache": "地图图块缓存",
+  "Apple Media Services cache": "Apple 媒体服务缓存"
+};
+const zhTasks = {
+  cache_refresh: "刷新访达缓存", saved_state_cleanup: "清理旧应用状态", fix_broken_configs: "修复损坏的偏好设置",
+  network_optimization: "刷新 DNS 缓存", sqlite_vacuum: "整理应用数据库", prevent_network_dsstore: "网络卷访达设置",
+  legacy_overrides_audit: "检查旧版系统设置", network_stack_optimize: "刷新网络栈", disk_permissions_repair: "修复磁盘权限",
+  spotlight_index_optimize: "优化聚焦索引", spotlight_orphan_rules_cleanup: "清理失效的聚焦规则", periodic_maintenance: "系统定期维护",
+  shared_file_list_repair: "修复共享文件列表", disk_verify: "验证磁盘", login_items_audit: "检查登录项",
+  quarantine_cleanup: "整理隔离记录", launch_agents_cleanup: "检查启动代理", notification_cleanup: "整理通知数据", coreduet_cleanup: "整理 CoreDuet 数据"
+};
+
+function groupLabel(group) { return chinese ? zhGroups[group] || group : group; }
+
+function optimizeItems(output, executed) {
+  const fragment = document.createDocumentFragment();
+  for (const line of output.split("\n")) {
+    if (!line.startsWith("BURROW_OPTIMIZE\t")) continue;
+    const [, id, name, status] = line.split("\t");
+    const row = element("div", "result-line");
+    row.append(element("strong", "", chinese ? zhTasks[id] || name : name),
+      element("span", "chip", t(status === "applied" && !executed ? "planned" : status)));
+    fragment.append(row);
+  }
+  return fragment;
+}
+
+function cleanMatches(plan) {
+  const query = $("plan-search").value.trim().toLocaleLowerCase(locale);
+  return plan.items.filter(item => [item.path, groupLabel(item.group), groupLabel(item.family)]
+    .some(text => text.toLocaleLowerCase(locale).includes(query)));
+}
+
+function updateSelection(plan) {
+  const selected = plan.items.filter(item => plan.selected.has(item.id));
+  const size = selected.reduce((sum, item) => sum + (item.bytes || 0), 0);
+  $("selection-total").textContent = t("selected") + " " + count(selected.length, "entries") + " · " +
+    (selected.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
+  document.querySelector('[data-run-maintenance="clean"]').disabled = !selected.length || state.maintenancePending;
+  $("clear-selected").disabled = !selected.length || state.maintenancePending;
+}
+
+function cleanGroups(plan) {
+  const matches = cleanMatches(plan);
+  const groups = new Map();
+  for (const item of matches) {
+    const family = item.family && !item.family.startsWith("/") ? item.family : item.group;
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family).push(item);
+  }
+  const container = $("preview-output");
+  const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.group));
+  container.replaceChildren();
+  if (!matches.length) container.append(element("p", "table-empty", t(plan.items.length ? "noMatches" : "nothingToClean")));
+  const bySize = [...groups].map(([group, items]) => ({
+    group, items, size: items.reduce((n, item) => n + (item.selectable ? item.bytes || 0 : 0), 0)
+  })).sort((a, b) => b.size - a.size || a.group.localeCompare(b.group, locale));
+  for (const {group, items, size} of bySize) {
+    const section = element("details", "plan-group");
+    section.dataset.group = group;
+    const summary = element("summary");
+    const eligible = items.filter(item => item.selectable);
+    const toggle = element("input");
+    toggle.type = "checkbox";
+    toggle.disabled = !eligible.length || state.maintenancePending;
+    toggle.setAttribute("aria-label", t("selectGroup") + " " + groupLabel(group));
+    const info = element("span", "group-label");
+    info.append(element("strong", "", groupLabel(group)), element("small", "", groupLabel(items[0].group) + " · " + count(items.length, "entries")));
+    summary.append(toggle, info, element("span", "group-size", eligible.length ? bytes(size) : "—"), element("span", "chevron", "⌄"));
+    const content = element("div", "plan-children");
+    const sync = () => {
+      const n = eligible.filter(item => plan.selected.has(item.id)).length;
+      toggle.checked = n > 0 && n === eligible.length;
+      toggle.indeterminate = n > 0 && n !== eligible.length;
+      updateSelection(plan);
+    };
+    const populate = () => {
+      if (content.childElementCount) return;
+      for (const item of items) {
+        const label = element("label", "plan-item");
+        const box = element("input");
+        box.type = "checkbox";
+        box.checked = plan.selected.has(item.id);
+        box.disabled = !item.selectable || state.maintenancePending;
+        box.dataset.item = String(item.id);
+        const names = element("span", "item-label");
+        names.append(element("strong", "", item.path.split("/").pop()), element("small", "", item.path));
+        if (!item.selectable) names.append(element("small", "", t("reviewOnly")));
+        box.addEventListener("change", () => {
+          if (box.checked) plan.selected.add(item.id);
+          else plan.selected.delete(item.id);
+          sync();
+        });
+        label.append(box, names, element("span", "group-size", bytes(item.bytes)));
+        content.append(label);
+      }
+    };
+    toggle.addEventListener("change", () => {
+      for (const item of eligible) {
+        if (toggle.checked) plan.selected.add(item.id);
+        else plan.selected.delete(item.id);
+      }
+      for (const box of content.querySelectorAll("input")) box.checked = plan.selected.has(Number(box.dataset.item));
+      sync();
+    });
+    section.append(summary, content);
+    section.open = opened.has(group) || !!$("plan-search").value;
+    if (section.open) populate();
+    section.addEventListener("toggle", () => { if (section.open) populate(); });
+    container.append(section);
+    sync();
+  }
+  $("select-visible").disabled = state.maintenancePending || !matches.some(item => item.selectable);
+  updateSelection(plan);
+}
+
+function resultPaths(rows) {
+  const group = element("div");
+  for (const item of rows) {
+    const row = element("div", "result-line");
+    row.append(element("span", "item-label", item.path), element("span", "chip", t(item.status)));
+    group.append(row);
+  }
+  return group;
+}

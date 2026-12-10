@@ -101,6 +101,7 @@ _request_password() {
 }
 
 request_sudo_access() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     local prompt_msg="${1:-Admin access required}"
 
     # Tests must never trigger real password or Touch ID prompts.
@@ -111,6 +112,11 @@ request_sudo_access() {
     # Check if already have sudo access
     if sudo -n true 2> /dev/null; then
         return 0
+    fi
+
+    if [[ "${BURROW_AUTH_SESSION:-0}" == 1 && -n "${SUDO_ASKPASS:-}" ]]; then
+        /usr/bin/sudo -A -v
+        return $?
     fi
 
     # Detect if running in TTY environment
@@ -200,6 +206,7 @@ request_sudo_access() {
 }
 
 request_sudo_access_with_password() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     local password="$1"
     local prompt_msg="${2:-Admin access required}"
 
@@ -283,6 +290,7 @@ _stop_sudo_keepalive() {
 
 # Check if sudo session is active
 has_sudo_session() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     if [[ "${MOLE_TEST_MODE:-0}" == "1" || "${MOLE_TEST_NO_AUTH:-0}" == "1" ]]; then
         return 1
     fi
@@ -291,6 +299,7 @@ has_sudo_session() {
 }
 
 adopt_sudo_session() {
+    [[ "${MOLE_DESKTOP_USER_SCOPE:-0}" != 1 ]] || return 1
     if [[ "${MOLE_TEST_MODE:-0}" == "1" || "${MOLE_TEST_NO_AUTH:-0}" == "1" ]]; then
         MOLE_SUDO_ESTABLISHED="false"
         return 1
@@ -367,6 +376,20 @@ ensure_sudo_session() {
     if ! request_sudo "$prompt"; then
         MOLE_SUDO_ESTABLISHED="false"
         return 1
+    fi
+
+    # The reviewed move uses sudo in child shells and bounded subprocesses.
+    # Exercise that exact grant boundary before starting any desktop work.
+    if [[ "${BURROW_AUTH_SESSION:-0}" == 1 ]]; then
+        # Keep the probing shell alive so sudo has a different parent PID.
+        # shellcheck disable=SC2016
+        if ! /bin/sh -c '/usr/bin/sudo -n /usr/bin/true; rc=$?; exit "$rc"' < /dev/null 2> /dev/null; then
+            if [[ -n "${desktop_review_nonce:-}" ]]; then
+                printf 'BURROW_UNINSTALL_ERROR %s ticket\n' "$desktop_review_nonce" >&2
+            fi
+            MOLE_SUDO_ESTABLISHED="false"
+            return 1
+        fi
     fi
 
     # Start keepalive
