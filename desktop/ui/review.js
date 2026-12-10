@@ -28,30 +28,62 @@ function optimizeItems(output, executed) {
     if (!line.startsWith("BURROW_OPTIMIZE\t")) continue;
     const [, id, name, status] = line.split("\t");
     const row = element("div", "result-line");
-    row.append(element("strong", "", chinese ? zhTasks[id] || name : name),
-      element("span", "chip", t(status === "applied" && !executed ? "planned" : status)));
+    const outcome = status === "applied" && !executed ? "planned" : status;
+    row.append(element("strong", "", chinese ? zhTasks[id] || name : name), outcomeChip(outcome));
     fragment.append(row);
   }
   return fragment;
 }
 
+function scopeOf(item) {
+  return !item.selectable ? "review" : item.system ? "system" : "regular";
+}
+
+function setPlanScope(scope) {
+  state.planScope = scope;
+  for (const control of document.querySelectorAll("[data-plan-scope]")) {
+    control.setAttribute("aria-pressed", String(control.dataset.planScope === scope));
+  }
+}
+
+function outcomeChip(outcome) {
+  const chip = element("span", "chip", t(outcome));
+  if (["applied", "removed", "trashed"].includes(outcome)) chip.dataset.tone = "positive";
+  else if (["failed", "attention", "changed"].includes(outcome)) chip.dataset.tone = "warning";
+  return chip;
+}
+
 function cleanMatches(plan) {
   const query = $("plan-search").value.trim().toLocaleLowerCase(locale);
-  return plan.items.filter(item => [item.path, groupLabel(item.group), groupLabel(item.family)]
-    .some(text => text.toLocaleLowerCase(locale).includes(query)));
+  return plan.items.filter(item => (state.planScope === "all" || state.planScope === scopeOf(item)) &&
+    [item.path, groupLabel(item.group), groupLabel(item.family)].some(text => text.toLocaleLowerCase(locale).includes(query)));
+}
+
+function batchEligible(item) {
+  return scopeOf(item) === "regular";
 }
 
 function updateSelection(plan) {
-  const selected = plan.items.filter(item => plan.selected.has(item.id));
+  const selected = [...plan.selected].map(id => plan.items[id]);
   const size = selected.reduce((sum, item) => sum + (item.bytes || 0), 0);
-  $("selection-total").textContent = t("selected") + " " + count(selected.length, "entries") + " · " +
-    (selected.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
+  const estimate = (selected.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
+  $("selection-size").textContent = estimate;
+  const system = selected.filter(item => item.system).length;
+  const outsideFilter = plan.visibleIDs ? selected.filter(item => !plan.visibleIDs.has(item.id)).length : 0;
+  $("selection-total").textContent = selected.length ? [
+    t("selected") + " " + count(selected.length, "entries"),
+    system ? count(system, "selectedSystem") : "",
+    outsideFilter ? count(outsideFilter, "outsideFilter") : "",
+    t("estimatedSpace")
+  ].filter(Boolean).join(" · ") : t("nothingSelected");
   document.querySelector('[data-run-maintenance="clean"]').disabled = !selected.length || state.maintenancePending;
   $("clear-selected").disabled = !selected.length || state.maintenancePending;
 }
 
 function cleanGroups(plan) {
+  if (!plan || plan.executed || plan.kind !== "clean") return;
   const matches = cleanMatches(plan);
+  plan.visibleIDs = new Set(matches.map(item => item.id));
   const groups = new Map();
   for (const item of matches) {
     const family = item.family && !item.family.startsWith("/") ? item.family : item.group;
@@ -65,6 +97,7 @@ function cleanGroups(plan) {
   const bySize = [...groups].map(([group, items]) => ({
     group, items, size: items.reduce((n, item) => n + (item.selectable ? item.bytes || 0 : 0), 0)
   })).sort((a, b) => b.size - a.size || a.group.localeCompare(b.group, locale));
+  const fragment = document.createDocumentFragment();
   for (const {group, items, size} of bySize) {
     const section = element("details", "plan-group");
     section.dataset.group = group;
@@ -76,18 +109,28 @@ function cleanGroups(plan) {
     toggle.setAttribute("aria-label", t("selectGroup") + " " + groupLabel(group));
     const info = element("span", "group-label");
     info.append(element("strong", "", groupLabel(group)), element("small", "", groupLabel(items[0].group) + " · " + count(items.length, "entries")));
-    summary.append(toggle, info, element("span", "group-size", eligible.length ? bytes(size) : "—"), element("span", "chevron", "⌄"));
+    const scopes = new Set(items.map(scopeOf));
+    summary.append(toggle, info);
+    if (scopes.size === 1 && !scopes.has("regular")) {
+      const scope = scopeOf(items[0]);
+      const badge = element("span", "chip", t(scope + "Scope"));
+      if (scope === "review") badge.dataset.tone = "warning";
+      summary.append(badge);
+    }
+    const groupSize = (eligible.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
+    summary.append(element("span", "group-size", eligible.length ? groupSize : "—"), element("span", "chevron", "⌄"));
     const content = element("div", "plan-children");
     const sync = () => {
       const n = eligible.filter(item => plan.selected.has(item.id)).length;
       toggle.checked = n > 0 && n === eligible.length;
       toggle.indeterminate = n > 0 && n !== eligible.length;
-      updateSelection(plan);
     };
     const populate = () => {
       if (content.childElementCount) return;
       for (const item of items) {
         const label = element("label", "plan-item");
+        const scope = scopeOf(item);
+        label.dataset.scope = scope;
         const box = element("input");
         box.type = "checkbox";
         box.checked = plan.selected.has(item.id);
@@ -100,8 +143,15 @@ function cleanGroups(plan) {
           if (box.checked) plan.selected.add(item.id);
           else plan.selected.delete(item.id);
           sync();
+          updateSelection(plan);
         });
-        label.append(box, names, element("span", "group-size", bytes(item.bytes)));
+        label.append(box, names);
+        if (scope !== "regular") {
+          const badge = element("span", "chip", t(scope + "Scope"));
+          if (scope === "review") badge.dataset.tone = "warning";
+          label.append(badge);
+        }
+        label.append(element("span", "group-size", bytes(item.bytes)));
         content.append(label);
       }
     };
@@ -112,15 +162,17 @@ function cleanGroups(plan) {
       }
       for (const box of content.querySelectorAll("input")) box.checked = plan.selected.has(Number(box.dataset.item));
       sync();
+      updateSelection(plan);
     });
     section.append(summary, content);
     section.open = opened.has(group) || !!$("plan-search").value;
     if (section.open) populate();
     section.addEventListener("toggle", () => { if (section.open) populate(); });
-    container.append(section);
+    fragment.append(section);
     sync();
   }
-  $("select-visible").disabled = state.maintenancePending || !matches.some(item => item.selectable);
+  container.append(fragment);
+  $("select-visible").disabled = state.maintenancePending || !matches.some(batchEligible);
   updateSelection(plan);
 }
 
@@ -128,7 +180,7 @@ function resultPaths(rows) {
   const group = element("div");
   for (const item of rows) {
     const row = element("div", "result-line");
-    row.append(element("span", "item-label", item.path), element("span", "chip", t(item.status)));
+    row.append(element("span", "item-label", item.path), outcomeChip(item.status));
     group.append(row);
   }
   return group;

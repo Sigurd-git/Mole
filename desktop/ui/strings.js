@@ -94,3 +94,36 @@ Object.assign(copy, chinese ? {
   uninstall_kept: "Personal data to keep", uninstall_personal: "Personal data to remove", details: "Diagnostic details",
   applied: "Applied", planned: "Available", unchanged: "Up to date", skipped: "Skipped", attention: "Needs attention", failed: "Failed"
 });
+
+Object.assign(copy, chinese ? {
+  overview: "概览", storage: "存储", apps: "应用", maintenance: "维护", history: "活动",
+  overviewDescription: "查看 Mac 的系统指标与进程采样。", storageDescription: "浏览目录占用及大文件。",
+  appsDescription: "查找已安装应用，卸载前核对关联文件。", maintenanceDescription: "先扫描并审阅，再决定是否执行。",
+  historyDescription: "查看清理、维护与预览记录。", maintainMac: "维护 Mac", goMaintenance: "前往维护",
+  scanThenDecide: "先扫描，然后决定保留哪些内容。", returnRoot: "返回根目录", storageView: "存储视图",
+  scanReadOnly: "扫描不会删除文件", findReclaimable: "查找可重新生成的内容", systemTasks: "系统优化任务",
+  reviewBeforeRun: "执行前审阅任务", backToMaintenance: "返回维护", previewClean: "扫描 Mac", previewOptimize: "预览优化任务",
+  cleanReviewDescription: "仅清理你审阅并勾选的项目。", optimizeReviewDescription: "逐项核对任务和授权范围。",
+  optimizeAuthorization: "确认后将请求管理员授权。", runMaintenance: "审阅后执行…",
+  liveSample: "实时采样", workingStatus: "处理中", scanComplete: "扫描完成", inventoryReady: "本机清单",
+  historyReady: "本机记录", reviewReady: "待审阅", reviewApp: "审阅",
+  candidateScope: "候选项目范围", allScopes: "全部", regularScope: "常规", systemScope: "系统", reviewScope: "仅供查看",
+  noMatches: "没有匹配的项目", recentRuns: "最近会话", viewRun: "查看", endedAt: "结束时间",
+  selectVisible: "选择常规匹配项", nothingSelected: "未选择任何项目", selectedSystem: " 项属系统范围", outsideFilter: " 项不在当前筛选中"
+} : {
+  overviewDescription: "See system readings and process samples for this Mac.",
+  storageDescription: "Explore folder sizes and large files.", appsDescription: "Find installed apps and review their files before uninstalling.",
+  maintenanceDescription: "Scan and review before deciding what to run.", historyDescription: "See cleanup, maintenance, and preview runs.",
+  maintainMac: "Maintain this Mac", goMaintenance: "Go to Maintenance", scanThenDecide: "Scan first, then decide what to keep.",
+  returnRoot: "Back to root", storageView: "Storage view", scanReadOnly: "Scanning does not delete files",
+  findReclaimable: "Find files that can be regenerated", systemTasks: "System optimization tasks", reviewBeforeRun: "Review tasks before running",
+  backToMaintenance: "Back to Maintenance", previewClean: "Scan Mac", previewOptimize: "Preview optimization",
+  cleanReviewDescription: "Review and select only the items you want to clean.",
+  optimizeReviewDescription: "Review the tasks and their authorization requirements.",
+  optimizeAuthorization: "Administrator authorization follows confirmation.", runMaintenance: "Review and run…",
+  liveSample: "Live sample", workingStatus: "Working", scanComplete: "Scan complete", inventoryReady: "Local inventory",
+  historyReady: "Local history", reviewReady: "Ready to review", reviewApp: "Review",
+  candidateScope: "Candidate scope", allScopes: "All", regularScope: "Regular", systemScope: "System", reviewScope: "Review only",
+  noMatches: "No matching items", recentRuns: "Recent sessions", viewRun: "View", endedAt: "Ended",
+  selectVisible: "Select regular matches", nothingSelected: "Nothing selected", selectedSystem: " system items", outsideFilter: " outside this filter"
+});

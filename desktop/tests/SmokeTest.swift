@@ -24,7 +24,13 @@ final class DesktopSmokeTest {
         started = true
         do {
             let source = try String(contentsOf: script, encoding: .utf8)
-            webView.callAsyncJavaScript(source, arguments: ["fixture": fixture.path, "uninstallFixture": uninstallFixture.path], in: nil, in: .page) { result in
+            let environment = ProcessInfo.processInfo.environment
+            let fixtures = [
+                "fixture": fixture.path, "uninstallFixture": uninstallFixture.path,
+                "selectedFixturePath": environment["BURROW_SMOKE_CLEAN"] ?? "",
+                "keptFixturePath": environment["BURROW_SMOKE_KEEP"] ?? ""
+            ]
+            webView.callAsyncJavaScript(source, arguments: fixtures, in: nil, in: .page) { result in
                 switch result {
                 case .success(let value):
                     guard let report = value as? String else {

@@ -5,10 +5,10 @@ Burrow is a macOS desktop companion for this Mole CLI fork. It uses an AppKit wi
 | Page | What you can do |
 | --- | --- |
 | Overview | Follow live CPU, memory, storage and network readings. Sort the process sample and load it ten rows at a time. |
-| Storage | Choose a folder, compare measured sizes, open subfolders, list large files and move a reviewed item to the Trash. |
+| Storage | Open the filesystem root by default, or use Choose Folder to jump directly to another directory. Compare measured sizes, open subfolders, list large files and move a reviewed item to the Trash. |
 | Applications | Search the inventory, review a selected app and its files, choose whether to keep personal data, and move eligible apps to the Trash. |
-| Maintenance | Filter cleanup candidates, select categories or individual files, and review the outcome for each selection. Inspect optimization tasks before running them. |
-| Activity | Review recent sessions from the CLI's operation history. |
+| Maintenance | Filter by name, path or scope. Review the selected count and estimated space before cleaning, then check the outcome. Inspect optimization tasks before running them. |
+| Activity | Open recent cleanup, maintenance and preview sessions to see the operation counts recorded by the CLI. |
 
 The menu bar displays live CPU use, memory use percentage and macOS memory pressure while Burrow is running. Its popover shows memory, storage, network activity, and the busiest sampled processes. Closing the main window keeps the menu bar running.
 

@@ -37,7 +37,7 @@ final class StatusMenu: NSObject {
             button.action = #selector(toggle)
         }
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 352, height: 430)
+        popover.contentSize = NSSize(width: StatusMenuView.width, height: StatusMenuView.height)
         popover.contentViewController = NSHostingController(rootView: StatusMenuView(model: model) { [weak self] in
             self?.popover.performClose(nil)
             self?.showWindow()
@@ -107,65 +107,85 @@ private func rate(_ value: Double?) -> String {
 private struct StatusMenuView: View {
     @ObservedObject var model: StatusMenuModel
     let open: () -> Void
-    private let tint = Color(red: 0.27, green: 0.61, blue: 0.47)
+    @Environment(\.colorScheme) private var scheme
+    static let width: CGFloat = 420
+    static let height: CGFloat = 425
+
+    private var card: Color { scheme == .dark ? Color(white: 0.15) : .white }
+    private var rule: Color { scheme == .dark ? Color(white: 0.24) : Color(white: 0.93) }
+    private var ink: Color { scheme == .dark ? Color(white: 0.96) : Color(white: 0.09) }
 
     var body: some View {
         let data = model.snapshot
         let disk = data?.disks?.first { $0.mount == "/" && $0.total > 0 }
-        VStack(alignment: .leading, spacing: 14) {
+        let processes = data?.top_processes?.prefix(4) ?? []
+        let processLines = processes.map { $0.name + " · CPU " + pct($0.cpu) }
+        let memoryDetail = data.flatMap { $0.memory.total > 0 ? size($0.memory.used) + " / " + size($0.memory.total) : nil }
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Burrow", systemImage: "gauge").font(.headline)
+                Text(localized("Burrow menu", "Burrow 菜单栏")).fontWeight(.semibold)
                 Spacer()
                 Text(data == nil ? localized("Waiting for data", "等待采样") : localized("Live", "实时"))
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            HStack(spacing: 10) {
-                metric("CPU", model.cpu, nil, data?.cpu.usage)
-                metric(localized("Memory", "内存") + " · " + model.pressure, model.memoryPercent,
-                       data.flatMap { $0.memory.total > 0 ? size($0.memory.used) + " / " + size($0.memory.total) : nil },
-                       data?.memory.used_percent)
-            }
-            HStack(spacing: 10) {
-                metric(localized("Available storage", "磁盘可用"),
-                       disk.map { size($0.total - min($0.total, $0.used)) } ?? "—", nil, disk?.used_percent)
-                metric(localized("Network", "网络"), "↓ " + rate(data?.network_history.rx_history?.last),
-                       "↑ " + rate(data?.network_history.tx_history?.last), nil)
-            }
-            Divider()
-            Text(localized("Top CPU processes", "CPU 占用最高的进程")).font(.subheadline.weight(.semibold))
-            if let processes = data?.top_processes, !processes.isEmpty {
-                ForEach(Array(processes.prefix(4)), id: \.pid) { process in
-                    HStack {
-                        Text(process.name).lineLimit(1)
-                        Spacer()
-                        Text(pct(process.cpu)).monospacedDigit().foregroundStyle(.secondary)
-                    }.font(.caption)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 2)
+
+            VStack(spacing: 0) {
+                metric("CPU", localized("Current usage", "当前使用率"), model.cpu)
+                separator
+                metric(localized("Memory", "内存"), localized("Pressure: ", "压力：") + model.pressure
+                       + (memoryDetail.map { " · " + $0 } ?? ""), model.memoryPercent)
+                separator
+                metric(localized("Available storage", "可用存储"),
+                       disk.map { localized("Capacity: ", "总容量：") + size($0.total) } ?? "—",
+                       disk.map { size($0.total - min($0.total, $0.used)) } ?? "—")
+                separator
+                metric(localized("Network", "网络"),
+                       localized("Upload: ", "上传：") + rate(data?.network_history.tx_history?.last),
+                       "↓ " + rate(data?.network_history.rx_history?.last))
+                separator
+                metric(localized("Top CPU process", "最高占用"),
+                       processLines.first ?? localized("No process sample yet", "暂无进程采样"), nil)
+                    .help(processLines.joined(separator: "\n"))
+                    .accessibilityHint(Text(processLines.dropFirst().joined(separator: ", ")))
+                separator
+                HStack {
+                    Button(action: open) {
+                        Text(localized("Open main window", "打开主窗口"))
+                            .padding(.horizontal, 14).frame(height: 35)
+                            .foregroundColor(card)
+                            .background(ink, in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain)
+                    Spacer()
+                    Button(localized("Quit", "退出")) { NSApp.terminate(nil) }
+                        .buttonStyle(.borderless).foregroundColor(.secondary)
                 }
-            } else {
-                Text(localized("No process sample yet", "暂无进程采样")).font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .padding(16)
             }
-            Spacer(minLength: 0)
-            Divider()
-            HStack {
-                Button(localized("Open Burrow", "打开 Burrow"), action: open).buttonStyle(.borderedProminent)
-                Spacer()
-                Button(localized("Quit", "退出")) { NSApp.terminate(nil) }.buttonStyle(.borderless)
-            }
+            .background(card)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(rule))
         }
-        .tint(tint)
         .padding(16)
-        .frame(width: 352, height: 430)
+        .frame(width: Self.width, height: Self.height)
+        .foregroundColor(ink)
     }
 
-    private func metric(_ title: String, _ value: String, _ detail: String?, _ usage: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(value).font(.headline).monospacedDigit().lineLimit(1)
-            if let detail { Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-            if let usage { ProgressView(value: min(max(usage, 0), 100), total: 100).controlSize(.small) }
+    private var separator: some View { Rectangle().fill(rule).frame(height: 1).accessibilityHidden(true) }
+
+    private func metric(_ title: String, _ detail: String, _ value: String?) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if let value { Text(value).font(.system(size: 13)).monospacedDigit().lineLimit(1) }
         }
-        .frame(maxWidth: .infinity, minHeight: 55, alignment: .topLeading)
-        .padding(9)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+        .accessibilityElement(children: .combine)
     }
 }

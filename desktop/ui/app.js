@@ -15,6 +15,7 @@ const state = {
   scan: null,
   scanStack: [],
   scanJob: null,
+  storageStartPath: null,
   trashBusy: false,
   folderPickerOpen: false,
   largest: false,
@@ -24,6 +25,7 @@ const state = {
   history: null,
   loadingHistory: false,
   preview: null,
+  planScope: "all",
   previewJob: null,
   maintenancePending: false,
   uninstall: null,
@@ -128,10 +130,16 @@ function humanSize(value, scanStatus) {
 
 function updateHeaderActions() {
   $("choose-folder").hidden = state.page !== "storage";
-  $("choose-folder").disabled = !!state.scanJob || state.trashBusy || state.folderPickerOpen;
+  $("choose-folder").disabled = state.trashBusy || state.folderPickerOpen;
   $("choose-first-folder").disabled = $("choose-folder").disabled;
-  $("refresh").hidden = state.page === "maintenance" || (state.page === "storage" && !state.scan);
-  $("refresh").disabled = (state.page === "storage" && (!!state.scanJob || state.trashBusy)) ||
+  $("scan-root").disabled = !!state.scanJob || $("choose-folder").disabled;
+  const maintenance = state.page === "maintenance";
+  const plan = maintenance ? state.preview : null;
+  $("scan-mac").hidden = !maintenance || plan?.kind === "optimize";
+  $("maintenance-home").hidden = !plan;
+  $("maintenance-home").disabled = !!state.previewJob || state.maintenancePending;
+  $("refresh").hidden = maintenance;
+  $("refresh").disabled = (state.page === "storage" && (!!state.scanJob || state.trashBusy || state.folderPickerOpen)) ||
     (state.page === "apps" && state.loadingApps) || (state.page === "history" && state.loadingHistory);
 }
 
@@ -146,14 +154,38 @@ function navigate(page, focusTitle = true) {
   }
   $("page-title").textContent = t(page);
   $("page-description").textContent = t(page + "Description");
+  if (page === "maintenance") renderPreview();
+  else {
+    $("plan-footer").hidden = $("optimize-footer").hidden = true;
+    updatePageStatus();
+  }
   if (changed) {
-    $("main").scrollTop = 0;
+    $("workspace-scroll").scrollTop = 0;
     if (focusTitle) $("page-title").focus({ preventScroll: true });
   }
   updateHeaderActions();
   syncWatch();
+  if (page === "storage" && state.storageStartPath === null) scan("/", "new");
   if (page === "apps" && state.apps === null && $("apps").dataset.state === "idle") loadApps();
   if (page === "history" && state.history === null && $("history").dataset.state === "idle") loadHistory();
+}
+
+function updatePageStatus() {
+  const badge = $("page-status");
+  const phase = $(state.page).dataset.state;
+  let label, tone;
+  if (phase === "loading" || (state.page === "maintenance" && state.maintenancePending)) label = "workingStatus";
+  else if (phase === "error") { label = "unavailable"; tone = "warning"; }
+  else if (phase === "result") { label = "maintenanceResult"; if (state.preview?.ok) tone = "positive"; }
+  else if (phase === "ready") {
+    label = {overview: "liveSample", apps: "inventoryReady", history: "historyReady", maintenance: "reviewReady"}[state.page];
+    if (state.page === "storage") label = state.scan?.scan_status === "partial" ? "partial" : "scanComplete";
+    if (label !== "partial") tone = "positive";
+  }
+  badge.hidden = !label;
+  const text = label ? t(label) : "";
+  if (badge.textContent !== text) badge.textContent = text;
+  badge.dataset.tone = tone ?? "";
 }
 
 function setConnection(label, live = false) {
@@ -182,6 +214,7 @@ async function syncWatch() {
 function statusError(message) {
   setConnection("disconnected");
   $("overview").dataset.state = "error";
+  updatePageStatus();
   notice("overview", message, "error");
 }
 
@@ -195,7 +228,8 @@ function sparkline() {
   canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
-  ctx.strokeStyle = "#deeee126";
+  const palette = getComputedStyle(canvas);
+  ctx.strokeStyle = palette.getPropertyValue("--border").trim();
   ctx.lineWidth = 1;
   for (const level of [0.15, 0.5, 0.85]) {
     const y = Math.round(height * level) + 0.5;
@@ -236,14 +270,14 @@ function sparkline() {
       ctx.lineTo(xy[0][0], height);
       ctx.closePath();
       const fill = ctx.createLinearGradient(0, 0, 0, height);
-      fill.addColorStop(0, "#8de7ab42");
-      fill.addColorStop(1, "#8de7ab00");
+      fill.addColorStop(0, color + "32");
+      fill.addColorStop(1, color + "00");
       ctx.fillStyle = fill;
       ctx.fill();
     }
   }
-  line("rx", "#8de7ab", true);
-  line("tx", "#a9beee", false);
+  line("rx", palette.getPropertyValue("--green").trim(), true);
+  line("tx", palette.getPropertyValue("--metric-blue").trim(), false);
 }
 
 function metric(id, value, detail) {
@@ -263,6 +297,7 @@ function statusSnapshot(raw) {
   state.snapshot = snapshot;
   $("overview").dataset.state = "ready";
   setConnection("live", true);
+  updatePageStatus();
   notice("overview");
   $("device-model").textContent = snapshot.hardware?.model || snapshot.hardware?.cpu_model || snapshot.host || "Mac";
   $("device-os").textContent = snapshot.hardware?.os_version || snapshot.platform || "macOS";
@@ -323,12 +358,19 @@ function renderProcesses() {
 }
 
 async function pickFolder() {
-  if (state.folderPickerOpen || state.scanJob) return;
+  if (state.folderPickerOpen || state.trashBusy) return;
   state.folderPickerOpen = true;
   updateHeaderActions();
   try {
     const path = await request("chooseFolder");
-    if (path) await scan(path, "new");
+    if (path) {
+      const activeScan = state.scanJob;
+      if (activeScan) {
+        await stopScan();
+        await activeScan.done;
+      }
+      await scan(path, "new");
+    }
   } catch (error) {
     notice("storage", errorText(error), "error");
   } finally {
@@ -339,7 +381,14 @@ async function pickFolder() {
 
 async function scan(path, mode) {
   if (state.scanJob || state.trashBusy) return;
-  const job = { cancelled: false };
+  let finish;
+  const done = new Promise(resolve => { finish = resolve; });
+  const job = { cancelled: false, done };
+  if (mode === "new") {
+    state.storageStartPath = path;
+    state.scan = null;
+    state.scanStack = [];
+  }
   state.scanJob = job;
   $("storage").dataset.state = "loading";
   notice("storage", t("scanWorking") + " · " + path, "working");
@@ -349,7 +398,6 @@ async function scan(path, mode) {
     const data = await json("scan", { path });
     if (job.cancelled) return;
     if (!Array.isArray(data.entries) || typeof data.path !== "string") throw new Error(t("scanFailed"));
-    if (mode === "new") state.scanStack = [];
     if (mode === "deeper" && state.scan) state.scanStack.push(state.scan);
     if (mode === "back") state.scanStack.pop();
     state.scan = data;
@@ -367,6 +415,7 @@ async function scan(path, mode) {
       $("storage").dataset.state = state.scan ? "ready" : "idle";
       notice("storage", t("scanCancelled"));
     }
+    finish();
     renderStorage();
     updateHeaderActions();
   }
@@ -412,13 +461,15 @@ function showScanDistribution(entries) {
 }
 
 function renderStorage() {
-  $("storage-empty").hidden = !!state.scan;
+  updatePageStatus();
+  $("storage-empty").hidden = !!state.scan || !!state.scanJob;
   $("storage-results").hidden = !state.scan;
   if (!state.scan) return;
   const data = state.scan;
   const entries = [...data.entries].sort((a, b) => b.size - a.size);
   const source = state.largest ? (data.large_files ?? []) : entries;
   $("scan-back").disabled = !state.scanStack.length || !!state.scanJob || state.trashBusy;
+  $("scan-root").hidden = data.path === "/";
   $("scan-path").textContent = data.path;
   $("scan-path").title = data.path;
   $("scan-total").textContent = humanSize(data.total_size, data.scan_status);
@@ -487,6 +538,7 @@ async function loadApps() {
   if (state.loadingApps) return;
   state.loadingApps = true;
   $("apps").dataset.state = "loading";
+  updatePageStatus();
   notice("apps", t("appsWorking"), "working");
   updateHeaderActions();
   try {
@@ -513,6 +565,7 @@ function sizeOrder(value) {
 }
 
 function renderApps() {
+  updatePageStatus();
   const list = state.apps ?? [];
   const query = $("app-search").value.trim().toLocaleLowerCase(locale);
   const sort = $("app-sort").value;
@@ -534,7 +587,10 @@ function renderApps() {
     control.setAttribute("aria-label", control.textContent + " " + app.name);
     action.append(control);
     if (app.bundle_id && app.bundle_id !== "io.github.sigurd-git.burrow") {
-      const remove = button(t("uninstall"), () => selectUninstall(app));
+      const remove = button(t("reviewApp"), () => selectUninstall(app));
+      remove.setAttribute("aria-controls", "uninstall-review");
+      remove.setAttribute("aria-expanded", String(state.uninstall?.path === app.path));
+      row.toggleAttribute("data-reviewing", state.uninstall?.path === app.path);
       remove.setAttribute("aria-label", remove.textContent + " " + app.name);
       remove.dataset.uninstallPath = app.path;
       action.append(remove);
@@ -561,9 +617,20 @@ function renderPreview() {
   }
   $("preview-results").hidden = !plan;
   $("copy-preview").hidden = plan?.kind !== "optimize" || !!plan?.executed;
-  $("preview-facts").hidden = true;
-  $("plan-bar").hidden = $("plan-footer").hidden = !plan || plan.kind !== "clean" || !!plan.executed;
+  const active = state.page === "maintenance";
+  const review = !!plan && !plan.executed;
+  $("maintenance-options").hidden = !!plan;
+  $("plan-bar").hidden = !review || plan.kind !== "clean";
+  $("plan-footer").hidden = !active || $("plan-bar").hidden;
+  $("optimize-footer").hidden = !active || !review || plan.kind !== "optimize";
+  if (active) {
+    $("page-title").textContent = t(plan ? (plan.kind === "clean" ? "cleanPreview" : "optimize") : "maintenance");
+    $("page-description").textContent = t(plan ? (plan.kind === "clean" ? "cleanReviewDescription" : "optimizeReviewDescription") : "maintenanceDescription");
+  }
+  updateHeaderActions();
+  updatePageStatus();
   $("plan-search").disabled = busy;
+  for (const control of $("plan-filters").children) control.disabled = busy;
   if (!plan) return;
   $("preview-title").textContent = t(plan.executed ? "maintenanceResult" : plan.kind + "Preview");
   $("preview-summary").textContent = t(plan.executed ? (plan.ok ? "maintenanceDone" : "partialCompletion")
@@ -592,6 +659,7 @@ async function preview(kind) {
     const response = await request("preview", { kind, system: $("system-clean").checked });
     if (!job.cancelled) {
       $("plan-search").value = "";
+      setPlanScope("all");
       $("preview-output").replaceChildren();
       state.preview = kind === "clean" ? { kind, token: response.token, items: response.items.map((item, id) => ({...item, id})), selected: new Set() }
         : { kind, output: plainTranscript(response) };
@@ -610,6 +678,7 @@ async function preview(kind) {
       notice("maintenance", t("previewCancelled"));
     }
     renderPreview();
+    if (!job.cancelled && state.page === "maintenance" && state.preview) $("page-title").focus();
   }
 }
 
@@ -656,8 +725,13 @@ function renderUninstall() {
   $("uninstall-review").hidden = !app;
   if (!app) return;
   $("uninstall-review").dataset.state = app.phase;
-  $("uninstall-title").textContent = app.name;
+  $("uninstall-title").textContent = t("reviewApp") + " · " + app.name;
   $("uninstall-path").textContent = app.path;
+  for (const control of $("app-rows").querySelectorAll("[data-uninstall-path]")) {
+    const reviewing = control.dataset.uninstallPath === app.path;
+    control.setAttribute("aria-expanded", String(reviewing));
+    control.closest("tr").toggleAttribute("data-reviewing", reviewing);
+  }
   $("uninstall-keep-data").disabled = state.uninstallBusy || app.phase === "done";
   $("uninstall-scan").disabled = state.uninstallBusy || app.phase === "ready";
   $("uninstall-scan").hidden = app.phase === "done";
@@ -690,23 +764,31 @@ function renderUninstall() {
   }
 }
 
-async function closeUninstall() {
+async function closeUninstall(restoreFocus = true) {
+  const path = state.uninstall?.path;
   if (state.uninstallBusy) return;
   if (state.uninstall?.phase === "ready") {
     await request("uninstallCancel");
   }
   state.uninstall = null;
   renderUninstall();
+  if (!path) return;
+  for (const control of $("app-rows").querySelectorAll("[data-uninstall-path]")) control.setAttribute("aria-expanded", "false");
+  $("app-rows").querySelector("[data-reviewing]")?.removeAttribute("data-reviewing");
+  if (restoreFocus) {
+    const trigger = [...$("app-rows").querySelectorAll("[data-uninstall-path]")].find(control => control.dataset.uninstallPath === path);
+    (trigger ?? $("app-search")).focus();
+  }
 }
 
 async function selectUninstall(app) {
   if (state.uninstallBusy) return;
-  try { await closeUninstall(); }
+  try { await closeUninstall(false); }
   catch (error) { notice("apps", errorText(error), "error"); return; }
   state.uninstall = { ...app, phase: "idle", message: t("uninstallLimited") };
   $("uninstall-keep-data").checked = true;
   renderUninstall();
-  $("uninstall-scan").focus();
+  $("uninstall-title").focus();
 }
 
 async function reviewUninstall() {
@@ -729,6 +811,7 @@ async function reviewUninstall() {
   } finally {
     state.uninstallBusy = false;
     renderUninstall();
+    if (state.page === "apps") $(app.phase === "ready" ? "uninstall-confirm" : "uninstall-scan").focus();
   }
 }
 
@@ -793,20 +876,40 @@ function readableDate(value) {
 }
 
 function renderHistory() {
+  updatePageStatus();
   const sessions = state.history ?? [];
   $("history-count").textContent = state.history ? count(sessions.length, "runs") : "";
   $("history-empty").hidden = !state.history || sessions.length > 0;
   $("history-empty").textContent = t("noHistory");
   $("history-rows").replaceChildren(...sessions.map(session => {
-    const row = element("tr");
-    const command = element("td");
+    const disclosure = element("details", "activity-row");
+    const summary = element("summary");
+    const labels = element("span", "group-label");
     const dryRun = session.command.endsWith("-dry-run");
-    command.append(element("strong", "", session.command.replace(/-dry-run$/, "")));
-    if (dryRun) command.append(element("span", "command-pill", t("preview")));
-    row.append(command, element("td", "", readableDate(session.started_at)),
-      element("td", "number", String(session.operation_count ?? "—")),
-      element("td", "number", String(session.failed_tasks ?? "—")));
-    return row;
+    const command = session.command.replace(/-dry-run$/, "");
+    labels.append(element("strong", "", ({clean: t("clean"), optimize: t("optimize"), uninstall: t("uninstall").replace(/…$/, "")})[command] ?? command),
+      element("small", "", readableDate(session.started_at)));
+    summary.append(labels);
+    if (dryRun) summary.append(outcomeChip("preview"));
+    if (session.actions?.failed > 0 || session.failed_tasks > 0) summary.append(outcomeChip("failed"));
+    else if (!dryRun && session.actions?.skipped > 0) summary.append(outcomeChip("skipped"));
+    summary.append(element("span", "activity-view", t("viewRun")));
+    const details = element("dl", "activity-details");
+    const fields = [
+      ["command", session.command], ["endedAt", readableDate(session.ended_at)],
+      ["operations", session.operation_count], ["failedTasks", session.failed_tasks],
+      ["removed", session.actions?.removed], ["trashed", session.actions?.trashed],
+      ["skipped", session.actions?.skipped], ["failed", session.actions?.failed],
+      ["applied", session.actions?.rebuilt]
+    ];
+    for (const [label, value] of fields) {
+      if (value == null) continue;
+      const pair = element("div");
+      pair.append(element("dt", "", t(label)), element("dd", "", String(value)));
+      details.append(pair);
+    }
+    disclosure.append(summary, details);
+    return disclosure;
   }));
 }
 
@@ -814,6 +917,7 @@ async function loadHistory() {
   if (state.loadingHistory) return;
   state.loadingHistory = true;
   $("history").dataset.state = "loading";
+  updatePageStatus();
   notice("history", t("historyWorking"), "working");
   updateHeaderActions();
   try {
@@ -838,7 +942,8 @@ async function refresh() {
     try { await request("watchRefresh"); }
     catch (error) { statusError(errorText(error)); }
   } else if (state.page === "storage") {
-    if (state.scan) scan(state.scan.path, "reload");
+    const path = state.scan?.path ?? state.storageStartPath;
+    if (path) scan(path, "reload");
   } else if (state.page === "apps") loadApps();
   else if (state.page === "history") loadHistory();
 }
@@ -846,6 +951,16 @@ async function refresh() {
 for (const el of document.querySelectorAll("[data-page]")) el.addEventListener("click", () => navigate(el.dataset.page));
 for (const el of document.querySelectorAll("[data-preview]")) el.addEventListener("click", () => preview(el.dataset.preview));
 for (const el of document.querySelectorAll("[data-run-maintenance]")) el.addEventListener("click", () => runMaintenance(el.dataset.runMaintenance));
+$("go-maintenance").addEventListener("click", () => navigate("maintenance"));
+$("maintenance-home").addEventListener("click", () => {
+  if (state.previewJob || state.maintenancePending) return;
+  state.preview = null;
+  $("maintenance").dataset.state = "idle";
+  notice("maintenance");
+  renderPreview();
+  $("workspace-scroll").scrollTop = 0;
+  $("page-title").focus();
+});
 $("uninstall-close").addEventListener("click", () => closeUninstall().catch(error => notice("apps", errorText(error), "error")));
 $("uninstall-scan").addEventListener("click", reviewUninstall);
 $("uninstall-keep-data").addEventListener("change", resetUninstallReview);
@@ -862,6 +977,7 @@ $("show-processes").addEventListener("click", () => {
 });
 $("choose-folder").addEventListener("click", pickFolder);
 $("choose-first-folder").addEventListener("click", pickFolder);
+$("scan-root").addEventListener("click", () => { if (!state.folderPickerOpen) scan("/", "new"); });
 $("scan-back").addEventListener("click", scanBack);
 $("stop-scan").addEventListener("click", stopScan);
 $("reveal-folder").addEventListener("click", () => reveal(state.scan.path, "storage"));
@@ -871,9 +987,13 @@ $("show-entries").addEventListener("click", () => { state.entryLimit += 60; rend
 $("refresh").addEventListener("click", refresh);
 $("app-search").addEventListener("input", renderApps);
 $("app-sort").addEventListener("change", renderApps);
+for (const control of document.querySelectorAll("[data-plan-scope]")) control.addEventListener("click", () => {
+  setPlanScope(control.dataset.planScope);
+  cleanGroups(state.preview);
+});
 $("plan-search").addEventListener("input", () => cleanGroups(state.preview));
 $("select-visible").addEventListener("click", () => {
-  for (const item of cleanMatches(state.preview)) if (item.selectable) state.preview.selected.add(item.id);
+  for (const item of cleanMatches(state.preview)) if (batchEligible(item)) state.preview.selected.add(item.id);
   cleanGroups(state.preview);
 });
 $("clear-selected").addEventListener("click", () => { state.preview.selected.clear(); cleanGroups(state.preview); });
@@ -881,6 +1001,10 @@ $("stop-preview").addEventListener("click", stopPreview);
 $("copy-preview").addEventListener("click", copyPreview);
 document.addEventListener("visibilitychange", syncWatch);
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $("uninstall-review").contains(document.activeElement) && !state.uninstallBusy) {
+    event.preventDefault();
+    closeUninstall().catch(error => notice("apps", errorText(error), "error"));
+  }
   if (event.metaKey && event.key.toLowerCase() === "r") {
     event.preventDefault();
     if (!$("refresh").disabled && !$("refresh").hidden) refresh();

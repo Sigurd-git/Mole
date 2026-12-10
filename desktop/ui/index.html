@@ -12,13 +12,38 @@
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><span>Burrow</span></div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 10L7 4l4 3h2l4-3 2 6v4a7 7 0 0 1-14 0v-4z"/>
+            <line x1="6" y1="12" x2="18" y2="12"/>
+          </svg></span><span>Burrow</span></div>
     <nav id="navigation" data-label="navigation">
-      <button class="nav-item" data-page="overview" aria-current="page"><span class="icon icon-overview" aria-hidden="true"></span><span data-text="overview"></span></button>
-      <button class="nav-item" data-page="storage"><span class="icon icon-storage" aria-hidden="true"></span><span data-text="storage"></span></button>
-      <button class="nav-item" data-page="apps"><span class="icon icon-apps" aria-hidden="true"></span><span data-text="apps"></span></button>
-      <button class="nav-item" data-page="maintenance"><span class="icon icon-maintenance" aria-hidden="true"></span><span data-text="maintenance"></span></button>
-      <button class="nav-item" data-page="history"><span class="icon icon-history" aria-hidden="true"></span><span data-text="history"></span></button>
+      <button class="nav-item" data-page="overview" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <rect x="14" y="14" width="7" height="7" rx="1"/>
+          </svg><span data-text="overview"></span></button>
+      <button class="nav-item" data-page="storage"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <circle cx="7" cy="15.5" r="0.8" fill="currentColor"/>
+          </svg><span data-text="storage"></span></button>
+      <button class="nav-item" data-page="apps"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/>
+            <line x1="12" y1="12" x2="12" y2="21"/>
+            <line x1="12" y1="12" x2="20" y2="7.5"/>
+            <line x1="12" y1="12" x2="4" y2="7.5"/>
+          </svg><span data-text="apps"></span></button>
+      <button class="nav-item" data-page="maintenance"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v3"/>
+            <path d="M12 18v3"/>
+            <path d="M3 12h3"/>
+            <path d="M18 12h3"/>
+            <circle cx="12" cy="12" r="4"/>
+          </svg><span data-text="maintenance"></span></button>
+      <button class="nav-item" data-page="history"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/>
+          </svg><span data-text="history"></span></button>
     </nav>
     <div class="sidebar-footer">
       <div class="device"><span class="icon icon-device" aria-hidden="true"></span><div><strong id="device-model">Mac</strong><small id="device-os">macOS</small></div></div>
@@ -29,16 +54,39 @@
   <main class="main" id="main">
     <div class="content">
       <header class="page-header">
-        <div><h1 id="page-title" tabindex="-1" data-text="overview"></h1><p id="page-description" data-text="overviewDescription"></p></div>
+        <div><div class="title-row"><h1 id="page-title" tabindex="-1" data-text="overview"></h1><span id="page-status" class="page-status" role="status" hidden></span></div><p id="page-description" data-text="overviewDescription"></p></div>
         <div id="header-actions" class="action-row">
           <button class="button" id="choose-folder" hidden><span class="icon icon-folder" aria-hidden="true"></span><span data-text="chooseFolder"></span></button>
+          <button class="button" id="maintenance-home" data-text="backToMaintenance" hidden></button>
+          <button class="button primary" id="scan-mac" data-preview="clean" data-text="previewClean" hidden></button>
           <button class="button" id="refresh"><span class="icon icon-refresh" aria-hidden="true"></span><span data-text="refresh"></span></button>
         </div>
       </header>
 
+      <div class="workspace-scroll" id="workspace-scroll">
       <section class="page" id="overview" data-state="loading">
         <div class="notice" id="overview-notice" role="status" hidden><span></span></div>
-        <div class="hero">
+        <div class="metrics">
+          <article class="surface metric">
+            <header><h2>CPU</h2></header>
+            <strong class="metric-value" id="cpu-usage">—</strong>
+            <progress id="cpu-meter" class="meter" max="100" value="0" data-label="cpuUsage"></progress>
+            <span id="cpu-detail">—</span>
+          </article>
+          <article class="surface metric">
+            <header><h2 data-text="memory"></h2></header>
+            <strong class="metric-value" id="memory-usage">—</strong>
+            <progress id="memory-meter" class="meter" max="100" value="0" data-label="memoryUsage"></progress>
+            <span id="memory-detail">—</span>
+          </article>
+          <article class="surface metric">
+            <header><h2 data-text="diskFree"></h2></header>
+            <strong class="metric-value" id="disk-free">—</strong>
+            <progress id="disk-meter" class="meter" max="100" value="0" data-label="diskUsage"></progress>
+            <span id="disk-detail">—</span>
+          </article>
+        </div>
+        <div class="surface hero">
           <div class="health">
             <span class="hero-label" data-text="health"></span>
             <div class="health-value"><strong id="health-score">—</strong><span>/ 100</span></div>
@@ -54,26 +102,6 @@
             <canvas id="network-chart" aria-hidden="true"></canvas>
           </div>
         </div>
-        <div class="metrics">
-          <article class="surface metric">
-            <header><span class="metric-icon processor"><span class="icon icon-chip" aria-hidden="true"></span></span><h2>CPU</h2></header>
-            <strong class="metric-value" id="cpu-usage">—</strong>
-            <progress id="cpu-meter" class="meter green" max="100" value="0" data-label="cpuUsage"></progress>
-            <span id="cpu-detail">—</span>
-          </article>
-          <article class="surface metric">
-            <header><span class="metric-icon memory"><span class="icon icon-memory" aria-hidden="true"></span></span><h2 data-text="memory"></h2></header>
-            <strong class="metric-value" id="memory-usage">—</strong>
-            <progress id="memory-meter" class="meter blue" max="100" value="0" data-label="memoryUsage"></progress>
-            <span id="memory-detail">—</span>
-          </article>
-          <article class="surface metric">
-            <header><span class="metric-icon disk"><span class="icon icon-storage" aria-hidden="true"></span></span><h2 data-text="diskFree"></h2></header>
-            <strong class="metric-value" id="disk-free">—</strong>
-            <progress id="disk-meter" class="meter amber" max="100" value="0" data-label="diskUsage"></progress>
-            <span id="disk-detail">—</span>
-          </article>
-        </div>
         <article class="surface table-card">
           <header class="section-header"><div><h2 data-text="processes"></h2><p id="process-note" data-text="processDescription"></p></div></header>
           <table class="data-table">
@@ -83,6 +111,7 @@
           <p class="table-empty" id="process-empty" data-text="waitingForStatus"></p>
           <footer class="table-footer" id="process-footer" hidden><button class="button small" id="show-processes" data-text="showTenMore"></button></footer>
         </article>
+        <article class="surface workspace-lead"><h2 data-text="maintainMac"></h2><p data-text="scanThenDecide"></p><button class="button primary" id="go-maintenance" data-text="goMaintenance"></button></article>
       </section>
 
       <section class="page" id="storage" data-state="idle" hidden>
@@ -93,13 +122,13 @@
           <button class="button primary" id="choose-first-folder" data-text="chooseFolder"></button>
         </article>
         <div id="storage-results" class="page" hidden>
-          <div class="path-bar"><button class="button small" id="scan-back"><span aria-hidden="true">←</span> <span data-text="back"></span></button><span id="scan-path" class="truncate"></span><button class="button small" id="reveal-folder" data-text="reveal"></button></div>
+          <div class="surface path-bar"><span class="icon icon-folder" aria-hidden="true"></span><span id="scan-path" class="truncate"></span><button class="button small" id="scan-back"><span aria-hidden="true">←</span> <span data-text="back"></span></button><button class="button small" id="scan-root" data-text="returnRoot" hidden></button><button class="button small" id="reveal-folder" data-text="reveal"></button></div>
           <article class="surface distribution">
             <div><h2 data-text="measuredSize"></h2><strong id="scan-total"></strong><p id="scan-summary"></p></div>
             <div class="distribution-right"><div id="scan-strip" class="scan-strip" aria-hidden="true"></div><div id="scan-legend" class="scan-legend"></div></div>
           </article>
           <article class="surface table-card">
-            <header class="section-header"><div><h2 data-text="folderContents"></h2><p id="entry-count"></p></div><div class="segmented" aria-label="View"><button id="view-entries" aria-pressed="true" data-text="allEntries"></button><button id="view-largest" aria-pressed="false" data-text="largestFiles"></button></div></header>
+            <header class="section-header"><div><h2 data-text="folderContents"></h2><p id="entry-count"></p></div><div class="segmented" data-label="storageView"><button id="view-entries" aria-pressed="true" data-text="allEntries"></button><button id="view-largest" aria-pressed="false" data-text="largestFiles"></button></div></header>
             <table class="data-table"><thead><tr><th scope="col" data-text="name"></th><th scope="col" class="number" data-text="size"></th><th scope="col" class="row-action" data-text="actions"></th></tr></thead><tbody id="entry-rows"></tbody></table>
             <p class="table-empty" id="entry-empty" hidden></p>
             <footer class="table-footer" id="entry-footer" hidden><button class="button small" id="show-entries" data-text="showMore"></button></footer>
@@ -109,19 +138,6 @@
 
       <section class="page" id="apps" data-state="idle" hidden>
         <div class="notice" id="apps-notice" role="status" hidden><span></span></div>
-        <article class="surface transcript" id="uninstall-review" data-state="idle" hidden>
-          <header class="section-header">
-            <div><h2 id="uninstall-title"></h2><p id="uninstall-path"></p></div>
-            <button class="button small" id="uninstall-close" data-text="cancel"></button>
-          </header>
-          <div class="review-controls action-row">
-            <label><input type="checkbox" id="uninstall-keep-data" checked> <span data-text="keepAppData"></span></label>
-            <button class="button" id="uninstall-scan" data-text="reviewUninstall"></button>
-            <button class="button danger-button" id="uninstall-confirm" data-text="moveToTrash" hidden></button>
-          </div>
-          <p class="review-status" id="uninstall-status" role="status"></p>
-          <div id="uninstall-output" class="review-list" hidden></div>
-        </article>
         <article class="surface table-card">
           <header class="section-header table-tools"><div><h2 data-text="installedApps"></h2><p id="app-count"></p></div><div class="action-row">
             <input id="app-search" type="search" data-label="searchApps" data-placeholder="searchApps">
@@ -130,33 +146,51 @@
           <table class="data-table"><thead><tr><th scope="col" data-text="application"></th><th scope="col" data-text="source"></th><th scope="col" class="number" data-text="size"></th><th scope="col" class="row-action" data-text="actions"></th></tr></thead><tbody id="app-rows"></tbody></table>
           <p class="table-empty" id="apps-empty" hidden></p>
         </article>
+        <article class="surface transcript" id="uninstall-review" data-state="idle" hidden>
+          <header class="section-header">
+            <div><h2 id="uninstall-title" tabindex="-1"></h2><p id="uninstall-path"></p></div>
+            <button class="button small" id="uninstall-close" data-text="cancel"></button>
+          </header>
+          <div class="review-controls action-row">
+            <label><input type="checkbox" id="uninstall-keep-data" checked> <span data-text="keepAppData"></span></label>
+            <button class="button primary" id="uninstall-scan" data-text="reviewUninstall"></button>
+            <button class="button danger-button" id="uninstall-confirm" data-text="moveToTrash" hidden></button>
+          </div>
+          <p class="review-status" id="uninstall-status" role="status"></p>
+          <div id="uninstall-output" class="review-list" hidden></div>
+        </article>
       </section>
 
       <section class="page" id="maintenance" data-state="idle" hidden>
-        <div class="maintenance-options">
-          <article class="surface maintenance-card" id="clean-card">
-            <span class="metric-icon processor"><span class="icon icon-maintenance" aria-hidden="true"></span></span>
-            <h2 data-text="clean"></h2><p data-text="cleanDescription"></p>
-            <div class="action-row"><button class="button primary" data-preview="clean" data-text="previewClean"></button><label><input type="checkbox" id="system-clean"> <span data-text="includeSystem"></span></label></div>
-          </article>
-          <article class="surface maintenance-card" id="optimize-card">
-            <span class="metric-icon memory"><span class="icon icon-chip" aria-hidden="true"></span></span>
-            <h2 data-text="optimize"></h2><p data-text="optimizeDescription"></p>
-            <div class="action-row"><button class="button primary" data-preview="optimize" data-text="previewOptimize"></button><button class="button" data-run-maintenance="optimize" data-text="runMaintenance" hidden></button></div>
-          </article>
+        <div class="maintenance-options" id="maintenance-options">
+          <section class="workspace-group" id="clean-card" aria-labelledby="clean-section-title">
+            <div class="group-header"><h2 id="clean-section-title" data-text="clean"></h2><span data-text="scanReadOnly"></span></div>
+            <article class="surface workspace-lead"><h3 data-text="findReclaimable"></h3><p data-text="cleanDescription"></p>
+              <label class="pane-scope"><input type="checkbox" id="system-clean"> <span data-text="includeSystem"></span></label>
+            </article>
+          </section>
+          <section class="workspace-group" id="optimize-card" aria-labelledby="optimize-section-title">
+            <div class="group-header"><h2 id="optimize-section-title" data-text="optimize"></h2><span data-text="reviewBeforeRun"></span></div>
+            <article class="surface workspace-lead"><h3 data-text="systemTasks"></h3><p data-text="optimizeDescription"></p>
+              <button class="button" data-preview="optimize" data-text="previewOptimize"></button>
+            </article>
+          </section>
         </div>
         <div class="notice" id="maintenance-notice" role="status" hidden><span></span><button class="button small" id="stop-preview" data-text="cancel"></button></div>
         <article class="surface transcript" id="preview-results" hidden>
-          <header class="section-header"><div><h2 id="preview-title"></h2><p id="preview-summary"></p></div><button class="button small" id="copy-preview" data-text="copy"></button></header>
-          <dl id="preview-facts" class="preview-facts" hidden></dl>
+          <header class="section-header" id="preview-header"><div><h2 id="preview-title"></h2><p id="preview-summary"></p></div><button class="button small" id="copy-preview" data-text="copy"></button></header>
           <div class="plan-bar" id="plan-bar" hidden>
             <input id="plan-search" type="search" data-placeholder="filterItems" data-label="filterItems">
+            <div id="plan-filters" class="plan-filters" role="group" data-label="candidateScope">
+              <button class="button small" data-plan-scope="all" aria-pressed="true" data-text="allScopes"></button>
+              <button class="button small" data-plan-scope="regular" aria-pressed="false" data-text="regularScope"></button>
+              <button class="button small" data-plan-scope="system" aria-pressed="false" data-text="systemScope"></button>
+              <button class="button small" data-plan-scope="review" aria-pressed="false" data-text="reviewScope"></button>
+            </div>
             <button class="button small" id="select-visible" data-text="selectVisible"></button>
             <button class="button small" id="clear-selected" data-text="clear"></button>
           </div>
           <div id="preview-output" class="review-list"></div>
-          <footer class="plan-footer" id="plan-footer" hidden><strong id="selection-total" role="status"></strong>
-            <button class="button primary" data-run-maintenance="clean" data-text="cleanSelected"></button></footer>
         </article>
       </section>
 
@@ -164,10 +198,19 @@
         <div class="notice" id="history-notice" role="status" hidden><span></span></div>
         <article class="surface table-card">
           <header class="section-header"><div><h2 data-text="recentRuns"></h2><p id="history-count"></p></div></header>
-          <table class="data-table"><thead><tr><th scope="col" data-text="command"></th><th scope="col" data-text="startedAt"></th><th scope="col" class="number" data-text="operations"></th><th scope="col" class="number" data-text="failedTasks"></th></tr></thead><tbody id="history-rows"></tbody></table>
+          <div id="history-rows"></div>
           <p class="table-empty" id="history-empty" hidden></p>
         </article>
       </section>
+      </div>
+      <footer class="plan-footer" id="plan-footer" hidden>
+        <div class="summary-metrics"><strong id="selection-size"></strong><span id="selection-total" role="status"></span></div>
+        <button class="button primary" data-run-maintenance="clean" data-text="cleanSelected"></button>
+      </footer>
+      <footer class="plan-footer" id="optimize-footer" hidden>
+        <span data-text="optimizeAuthorization"></span>
+        <button class="button primary" data-run-maintenance="optimize" data-text="runMaintenance"></button>
+      </footer>
     </div>
   </main>
 </body>

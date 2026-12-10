@@ -96,13 +96,26 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         case "chooseFolder":
             chooseFolder(reply)
         case "scan":
-            guard jobs["trash"] == nil, let folder = fileURL(body["path"], requireDirectory: true),
-                  let root = scanRoot?.resolvingSymlinksInPath().path,
-                  root == "/" || folder.resolvingSymlinksInPath().path == root || folder.resolvingSymlinksInPath().path.hasPrefix(root + "/") else {
+            guard jobs["trash"] == nil, jobs["scan"] == nil,
+                  let folder = fileURL(body["path"], requireDirectory: true),
+                  let root = folder.path == "/" ? "/" : scanRoot?.resolvingSymlinksInPath().path else {
                 reply(nil, localized("This folder is no longer available.", "此文件夹已无法访问。"))
                 return
             }
+            let resolved = folder.resolvingSymlinksInPath().path
+            guard root == "/" || resolved == root || resolved.hasPrefix(root + "/") else {
+                reply(nil, localized("This folder is no longer available.", "此文件夹已无法访问。"))
+                return
+            }
+            if folder.path == "/" { scanRoot = folder }
             diskItems.removeAll()
+            #if BURROW_SMOKE_TEST
+            if folder.path == "/", chosenFixture != nil {
+                // Check the default route without walking the runner's host volume on every smoke run.
+                reply(#"{"path":"/","entries":[],"total_size":0,"total_files":0}"#, nil)
+                return
+            }
+            #endif
             run("scan", ["analyze", "--json", "--", folder.path], deadline: 180) { output, error in
                 if let text = output as? String, let data = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] {
                     for key in ["entries", "large_files"] {
@@ -447,7 +460,8 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         alert.messageText = title
         alert.informativeText = explanation
         alert.addButton(withTitle: action).keyEquivalent = ""
-        alert.addButton(withTitle: localized("Cancel", "取消")).keyEquivalent = "\r"
+        let cancel = alert.addButton(withTitle: localized("Cancel", "取消"))
+        cancel.keyEquivalent = "\r"
         alert.beginSheetModal(for: window) { response in
             self.panelPending = false
             if response == .alertFirstButtonReturn { run() }
@@ -502,12 +516,12 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
         webView.underPageBackgroundColor = NSColor.windowBackgroundColor
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1160, height: 790),
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 690),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
         window.title = "Burrow"
-        window.minSize = NSSize(width: 850, height: 620)
+        window.minSize = NSSize(width: 810, height: 580)
         window.isReleasedWhenClosed = false
         window.contentView = webView
         window.center()

@@ -14,16 +14,17 @@ function click(selector) {
 
 async function waitFor(selector, predicate, timeout = 30000) {
   const end = performance.now() + timeout;
-  while (performance.now() < end) {
+  while (true) {
     const el = find(selector);
     if (el && predicate(el)) return el;
     if (el?.dataset.state === "error") {
       const notice = el.querySelector(".notice:not([hidden])");
       throw new Error(selector + " failed: " + (notice?.firstElementChild?.textContent ?? el.querySelector("pre")?.textContent ?? ""));
     }
+    if (performance.now() >= end) break;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  const page = find("#main > .content > section.page:not([hidden])");
+  const page = find("#workspace-scroll > section.page:not([hidden])");
   const notice = page?.querySelector(".notice:not([hidden])");
   throw new Error("Timed out waiting for " + selector + " [" + (page?.id ?? "") + "/" +
     (page?.dataset.state ?? "") + "] " + (notice?.firstElementChild?.textContent ?? ""));
@@ -47,11 +48,15 @@ check(find("#process-rows").children.length === 30, "Expected a third page of te
 tests.push("process list pagination");
 
 click('[data-page="storage"]');
-click("#choose-first-folder");
 await ready("storage");
-check(find("#scan-path").textContent === fixture, "Analyze did not scan the chosen fixture");
+check(find("#scan-path").textContent === "/", "Storage did not open the filesystem root by default");
+check(find("#scan-back").disabled, "The filesystem root should have no previous folder");
+click("#choose-folder");
+await waitFor("#scan-path", el => el.textContent === fixture);
+await ready("storage");
 check(find('#entry-rows tr[data-entry="Project α"]'), "CLI scan omitted the fixture directory");
 check(find("#scan-total").textContent !== "—", "CLI scan returned no measured size");
+check(!find("#scan-root").hidden, "No direct route back to the filesystem root");
 click('#entry-rows tr[data-entry="Project α"] button');
 await waitFor("#scan-path", el => el.textContent.endsWith("/Project α"));
 check(find('#entry-rows tr[data-entry="sample.bin"]'), "CLI scan omitted the nested file");
@@ -64,7 +69,7 @@ click("#view-entries");
 click('#entry-rows tr[data-entry="Project α"] .trash-link');
 await waitFor("#entry-rows", el => !el.querySelector('[data-entry="Project α"]'));
 check(find('#entry-rows tr[data-entry="note.txt"]'), "Trashing a folder removed its sibling");
-tests.push("disk scan, navigation and confirmed Trash move");
+tests.push("default root, folder picker jump, navigation and confirmed Trash move");
 
 click('[data-page="apps"]');
 await ready("apps", 95000);
@@ -102,17 +107,23 @@ const filter = find("#plan-search");
 filter.value = "Burrow-Selection-";
 filter.dispatchEvent(new Event("input"));
 const choices = Array.from(document.querySelectorAll(".plan-item"));
-const selectedFixture = choices.find(label => label.textContent.includes("Burrow-Selection-Remove"));
-const retainedFixture = choices.find(label => label.textContent.includes("Burrow-Selection-Keep"));
+const selectedFixture = choices.find(label => label.querySelector(".item-label small")?.textContent === selectedFixturePath);
+const retainedFixture = choices.find(label => label.querySelector(".item-label small")?.textContent === keptFixturePath);
 check(selectedFixture && retainedFixture, "Missing cleanup fixtures: " + find("#preview-output").textContent.slice(0, 800));
 selectedFixture.querySelector("input").click();
 check(!retainedFixture.querySelector("input").checked, "Selecting one candidate also selected its sibling");
+click('[data-plan-scope="review"]');
+check(find('[data-plan-scope="review"]').getAttribute("aria-pressed") === "true", "Review filter did not switch");
+check(!Array.from(document.querySelectorAll(".plan-item input")).some(input => !input.disabled), "Review-only files became selectable");
+click('[data-plan-scope="all"]');
+check(!find('[data-run-maintenance="clean"]').disabled, "Changing filter dropped the previous selection");
 filter.value = "";
 filter.dispatchEvent(new Event("input"));
 await window.webkit.messageHandlers.burrow.postMessage({operation: "captureCleanup"});
 click('[data-run-maintenance="clean"]');
 await waitFor("#maintenance", el => el.dataset.state === "result", 300000);
-check(find("#preview-output").textContent.includes("Burrow-Selection-Remove"), "Missing selected cleanup result");
+check(find("#preview-output").textContent.includes(selectedFixturePath), "Missing selected cleanup result");
+click("#maintenance-home");
 click('[data-preview="optimize"]');
 await ready("maintenance", 185000);
 check(find("#preview-output").textContent.length > 0, "Optimization dry run returned no output");
