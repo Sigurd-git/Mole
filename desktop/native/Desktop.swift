@@ -137,7 +137,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             }
             confirm(title: localized("Move to the Trash?", "移到废纸篓？"), explanation: path + "\n\n" +
                         localized("You can put it back from the Trash.", "移入后可以在废纸篓中选择「放回原处」。"),
-                    action: localized("Move to Trash", "移到废纸篓"), fixturePath: path, reply: reply) {
+                    action: localized("Move to Trash", "移到废纸篓"), fixturePaths: [path], reply: reply) {
                 guard self.diskItems[path]?.token == id.token else { reply(false, nil); return }
                 let analyzer = self.cli.deletingLastPathComponent().appendingPathComponent("bin/analyze-go")
                 self.run("trash", ["--burrow-trash", path, id.token], deadline: 120, executable: analyzer, reply: reply)
@@ -209,7 +209,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
                     explanation: uninstall.path + "\n\n" + localized(
                         "The app and the files listed for removal will be processed by Mole.",
                         "Mole 将处理此应用及预览中列出的待移除文件。"
-                    ), action: localized("Move to Trash", "移到废纸篓"), fixturePath: uninstall.path, reply: reply) {
+                    ), action: localized("Move to Trash", "移到废纸篓"), fixturePaths: [uninstall.path], reply: reply) {
                 uninstall.confirm(reply)
             }
         case "reveal":
@@ -344,9 +344,21 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
             reply(nil, localized("Scan and select items first.", "请先扫描并勾选项目。"))
             return
         }
-        let summary = localized("Permanently clean the selected items?", "永久清理选中的项目？")
-        let detail = "\(items.count)" + localized(" selected. Changed or busy items will be kept.", " 项已选。已变动或正在使用的项目会保留。")
-        confirm(title: summary, explanation: detail, action: localized("Clean", "清理"), fixturePath: items.count == 1 ? items[0].path : nil, reply: reply) {
+        let leftovers = items.filter(\.leftover).count
+        let permanent = items.count - leftovers
+        let summary = leftovers == 0 ? localized("Permanently clean the selected items?", "永久清理选中的项目？")
+            : permanent == 0 ? localized("Move the selected leftovers to Trash?", "将选中的卸载残留移到废纸篓？")
+            : localized("Clean the selected items?", "处理选中的清理项目？")
+        var details: [String] = []
+        if permanent > 0 {
+            details.append(localized("Permanently clean \(permanent) items.", "永久清理 \(permanent) 项。"))
+        }
+        if leftovers > 0 {
+            details.append(localized("Move \(leftovers) leftovers to Trash, where you can recover them.", "将 \(leftovers) 项卸载残留移到废纸篓，可以恢复。"))
+        }
+        details.append(localized("Changed or busy items will be kept.", "已变动或正在使用的项目会保留。"))
+        let action = permanent == 0 ? localized("Move to Trash", "移到废纸篓") : localized("Clean", "清理")
+        confirm(title: summary, explanation: details.joined(separator: "\n"), action: action, fixturePaths: items.map(\.path), reply: reply) {
             guard self.cleanup === plan else { reply(false, nil); return }
             do { try plan.writeSelection(items) } catch { reply(nil, error.localizedDescription); return }
             self.cleanup = nil
@@ -448,7 +460,7 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
     }
 
-    private func confirm(title: String, explanation: String, action: String, fixturePath: String? = nil,
+    private func confirm(title: String, explanation: String, action: String, fixturePaths: [String] = [],
                          reply: @escaping Reply, run: @escaping () -> Void) {
         guard let window, !panelPending else {
             reply(nil, localized("Another dialog is already open.", "已有对话框打开。"))
@@ -469,8 +481,10 @@ private final class DesktopBridge: NSObject, WKScriptMessageHandlerWithReply, WK
         }
         #if BURROW_SMOKE_TEST
         if let smoke {
-            let allowed = [smoke.uninstallFixture.path, smoke.fixture.appendingPathComponent("Project α").path, ProcessInfo.processInfo.environment["BURROW_SMOKE_CLEAN"]]
-            let confirmFixture = fixturePath != nil && allowed.contains(fixturePath) && ProcessInfo.processInfo.environment["MOLE_TEST_NO_AUTH"] == "1"
+            let environment = ProcessInfo.processInfo.environment
+            let allowed = [smoke.uninstallFixture.path, smoke.fixture.appendingPathComponent("Project α").path,
+                           environment["BURROW_SMOKE_CLEAN"], environment["BURROW_SMOKE_LEFTOVER"]].compactMap { $0 }
+            let confirmFixture = !fixturePaths.isEmpty && fixturePaths.allSatisfy(allowed.contains) && environment["MOLE_TEST_NO_AUTH"] == "1"
             DispatchQueue.main.async { alert.buttons[confirmFixture ? 0 : 1].performClick(nil) }
         }
         #endif
@@ -499,7 +513,7 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let bridge = DesktopBridge(entry: entry, cli: cli)
-        let statusMenu = StatusMenu { [weak self] in self?.showWindow() }
+        let statusMenu = StatusMenu(cli: cli) { [weak self] in self?.showWindow() }
         self.statusMenu = statusMenu
         bridge.statusChanged = { [weak statusMenu] in statusMenu?.update($0) }
         let config = WKWebViewConfiguration()
@@ -530,7 +544,7 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
         if let smoke = DesktopSmokeTest(arguments: CommandLine.arguments) {
             bridge.chosenFixture = smoke.fixture
             bridge.smoke = smoke
-            smoke.checkStatusMenu = { [weak statusMenu] in statusMenu?.testPopover() == true }
+            smoke.checkStatusMenu = { [weak statusMenu] in statusMenu?.testPopover(screenshot: $0) == true }
         } else {
             window.setFrameAutosaveName("Burrow Main Window")
         }
@@ -560,6 +574,8 @@ private final class DesktopDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) { statusMenu?.stop() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let bridge, bridge.isRunning else { return .terminateNow }

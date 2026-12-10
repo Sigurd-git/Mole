@@ -3,7 +3,7 @@
 const zhGroups = {
   "User essentials": "用户缓存与日志", "App caches": "应用缓存", "Browsers": "浏览器",
   "Cloud & Office": "云盘与办公软件", "Developer tools": "开发工具", "Apps & utilities": "应用与实用工具",
-  "Virtualization": "虚拟化工具", "Application Support": "应用支持文件", "App leftovers": "应用残留",
+  "Virtualization": "虚拟化工具", "Application Support": "应用支持文件", "App leftovers": "卸载残留",
   "Device backups & firmware": "设备备份与固件", "Time Machine": "时间机器", "Large files": "大文件",
   "Project artifacts": "项目构建产物", "System": "系统缓存与日志", "Other": "其他",
   "User app cache": "应用缓存", "User app logs": "应用日志", "Diagnostic reports": "诊断报告",
@@ -36,7 +36,7 @@ function optimizeItems(output, executed) {
 }
 
 function scopeOf(item) {
-  return !item.selectable ? "review" : item.system ? "system" : "regular";
+  return item.leftover ? "leftover" : !item.selectable ? "review" : item.system ? "system" : "regular";
 }
 
 function setPlanScope(scope) {
@@ -65,13 +65,16 @@ function batchEligible(item) {
 
 function updateSelection(plan) {
   const selected = [...plan.selected].map(id => plan.items[id]);
-  const size = selected.reduce((sum, item) => sum + (item.bytes || 0), 0);
-  const estimate = (selected.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
+  const permanent = selected.filter(item => !item.leftover);
+  const leftovers = selected.length - permanent.length;
+  const size = permanent.reduce((sum, item) => sum + (item.bytes || 0), 0);
+  const estimate = (permanent.some(item => item.bytes == null) ? "≥ " : "") + bytes(size);
   $("selection-size").textContent = estimate;
   const system = selected.filter(item => item.system).length;
   const outsideFilter = plan.visibleIDs ? selected.filter(item => !plan.visibleIDs.has(item.id)).length : 0;
   $("selection-total").textContent = selected.length ? [
     t("selected") + " " + count(selected.length, "entries"),
+    leftovers ? count(leftovers, "selectedLeftovers") : "",
     system ? count(system, "selectedSystem") : "",
     outsideFilter ? count(outsideFilter, "outsideFilter") : "",
     t("estimatedSpace")
@@ -86,14 +89,16 @@ function cleanGroups(plan) {
   plan.visibleIDs = new Set(matches.map(item => item.id));
   const groups = new Map();
   for (const item of matches) {
-    const family = item.family && !item.family.startsWith("/") ? item.family : item.group;
+    const family = !item.leftover && item.family && !item.family.startsWith("/") ? item.family : item.group;
     if (!groups.has(family)) groups.set(family, []);
     groups.get(family).push(item);
   }
   const container = $("preview-output");
   const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.group));
   container.replaceChildren();
-  if (!matches.length) container.append(element("p", "table-empty", t(plan.items.length ? "noMatches" : "nothingToClean")));
+  if (!matches.length) container.append(element("p", "table-empty", t(
+    state.planScope === "leftover" && !$("plan-search").value.trim() ? "noLeftovers" : plan.items.length ? "noMatches" : "nothingToClean"
+  )));
   const bySize = [...groups].map(([group, items]) => ({
     group, items, size: items.reduce((n, item) => n + (item.selectable ? item.bytes || 0 : 0), 0)
   })).sort((a, b) => b.size - a.size || a.group.localeCompare(b.group, locale));
@@ -108,12 +113,13 @@ function cleanGroups(plan) {
     toggle.disabled = !eligible.length || state.maintenancePending;
     toggle.setAttribute("aria-label", t("selectGroup") + " " + groupLabel(group));
     const info = element("span", "group-label");
-    info.append(element("strong", "", groupLabel(group)), element("small", "", groupLabel(items[0].group) + " · " + count(items.length, "entries")));
+    const subtitle = items[0].leftover ? t("leftoverDescription") : groupLabel(items[0].group);
+    info.append(element("strong", "", groupLabel(group)), element("small", "", subtitle + " · " + count(items.length, "entries")));
     const scopes = new Set(items.map(scopeOf));
     summary.append(toggle, info);
     if (scopes.size === 1 && !scopes.has("regular")) {
       const scope = scopeOf(items[0]);
-      const badge = element("span", "chip", t(scope + "Scope"));
+      const badge = element("span", "chip", t(scope === "leftover" ? "leftoverAction" : scope + "Scope"));
       if (scope === "review") badge.dataset.tone = "warning";
       summary.append(badge);
     }
@@ -165,7 +171,7 @@ function cleanGroups(plan) {
       updateSelection(plan);
     });
     section.append(summary, content);
-    section.open = opened.has(group) || !!$("plan-search").value;
+    section.open = opened.has(group) || state.planScope === "leftover" || !!$("plan-search").value;
     if (section.open) populate();
     section.addEventListener("toggle", () => { if (section.open) populate(); });
     fragment.append(section);

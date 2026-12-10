@@ -29,8 +29,10 @@ final class CleanupReview {
         let group: String
         let family: String
         let bytes: Int?
+        var leftover: Bool { group == "App leftovers" }
         var payload: [String: Any] {
-            ["path": path, "selectable": selectable, "system": system, "group": group, "family": family, "bytes": bytes as Any? ?? NSNull()]
+            ["path": path, "selectable": selectable, "system": system, "group": group, "family": family,
+             "leftover": leftover, "bytes": bytes as Any? ?? NSNull()]
         }
     }
     private(set) var items: [Item] = []
@@ -58,15 +60,26 @@ final class CleanupReview {
     func load() throws {
         var inventory: [String: Item] = [:]
         for row in try fields("items", width: 6) where row[0].hasPrefix("/") {
-            if inventory[row[0]]?.selectable == true { continue }
             let identity = FileIdentity(row[0])
             let item = Item(path: row[0], id: identity, selectable: identity != nil && ["1", "2"].contains(row[5]),
                             system: row[5] == "2" || row[3] == "System", group: row[3], family: row[4], bytes: row[2] == "true" ? Int(row[1]).map { $0 * 1024 } : nil)
+            if let existing = inventory[item.path], existing.leftover || (existing.selectable && !item.leftover) { continue }
             inventory[item.path] = item
+        }
+        // A leftover directory is reviewed as a single Trash item. Other
+        // categories must not offer to permanently clean a part of it.
+        let leftoverPaths = Set(inventory.values.filter(\.leftover).map(\.path))
+        let visible = inventory.values.filter { item in
+            var parent = (item.path as NSString).deletingLastPathComponent
+            while parent.count > 1 {
+                if leftoverPaths.contains(parent) { return false }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+            return true
         }
         // A folder move also affects its descendants. Offer the more precise
         // candidates where the engine lists both, leaving the parent for review.
-        let sorted = inventory.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
+        let sorted = visible.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
         let paths = Set(sorted.map(\.path))
         var containing = Set<String>()
         for item in sorted {
@@ -94,7 +107,7 @@ final class CleanupReview {
         var data = Data()
         for item in selected {
             guard let id = item.id else { throw CocoaError(.fileNoSuchFile) }
-            for field in [item.path, id.parent, id.parentID, id.objectID] {
+            for field in [item.path, id.parent, id.parentID, id.objectID, item.leftover ? "trash" : "clean"] {
                 data.append(contentsOf: field.utf8)
                 data.append(0)
             }

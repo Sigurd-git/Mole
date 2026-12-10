@@ -71,7 +71,7 @@ Object.assign(copy, chinese ? {
   brewManaged: "此应用由 Homebrew 管理。", adminAfterReview: "确认后将申请管理员授权。",
   authRetry: "授权未通过，已保留你的选择。可以重新授权，或取消勾选系统项目。",
   includeSystem: "包含系统项目（需授权）", cleanSelected: "清理所选…", filterItems: "按名称或路径筛选", selectVisible: "选择筛选结果",
-  clear: "清除选择", chooseItems: "展开类别查看文件。只有勾选的项目会被永久清理。", selected: "已选", selectGroup: "选择类别",
+  clear: "清除选择", chooseItems: "仅处理勾选的项目。卸载残留移到废纸篓，其余选中项永久清理。", selected: "已选", selectGroup: "选择类别",
   reviewOnly: "仅供查看 · 请单独检查目录内容或交由所属工具管理", nothingToClean: "本次扫描没有发现候选项目。",
   removed: "已清理", retained: "已保留", changed: "项目已变动", missing: "已不存在", removedCount: " 项已清理", retainedCount: " 项已保留",
   partialCompletion: "部分项目未执行，请查看结果。", trashed: "已移到废纸篓", noTaskResults: "未收到任务结果。",
@@ -85,7 +85,7 @@ Object.assign(copy, chinese ? {
   brewManaged: "Homebrew manages this application.", adminAfterReview: "Administrator authorization follows confirmation.",
   authRetry: "Authorization was declined. Your selection is saved. Retry or uncheck system items.",
   includeSystem: "Include system items (authorization required)", cleanSelected: "Clean selected…", filterItems: "Filter by name or path",
-  selectVisible: "Select matches", clear: "Clear selection", chooseItems: "Expand a category to review files. Only checked items will be permanently cleaned.",
+  selectVisible: "Select matches", clear: "Clear selection", chooseItems: "Only checked items are processed. Leftovers go to Trash; other selected items are permanently cleaned.",
   selected: "Selected", selectGroup: "Select group", reviewOnly: "Review only · inspect nested items or manage with the owning tool",
   nothingToClean: "This scan found no cleanup candidates.", removed: "Cleaned", retained: "Kept", changed: "Changed since scan", missing: "No longer present",
   removedCount: " cleaned", retainedCount: " kept", partialCompletion: "Some items were not completed. Review the results.",
@@ -108,6 +108,8 @@ Object.assign(copy, chinese ? {
   liveSample: "实时采样", workingStatus: "处理中", scanComplete: "扫描完成", inventoryReady: "本机清单",
   historyReady: "本机记录", reviewReady: "待审阅", reviewApp: "审阅",
   candidateScope: "候选项目范围", allScopes: "全部", regularScope: "常规", systemScope: "系统", reviewScope: "仅供查看",
+  leftoverScope: "卸载残留", leftoverAction: "移到废纸篓", leftoverDescription: "已不再安装的应用留下的旧缓存和日志",
+  noLeftovers: "本次扫描没有发现可处理的卸载残留。", selectedLeftovers: " 项将移到废纸篓", trashedCount: " 项已移到废纸篓",
   noMatches: "没有匹配的项目", recentRuns: "最近会话", viewRun: "查看", endedAt: "结束时间",
   selectVisible: "选择常规匹配项", nothingSelected: "未选择任何项目", selectedSystem: " 项属系统范围", outsideFilter: " 项不在当前筛选中"
 } : {
@@ -124,6 +126,8 @@ Object.assign(copy, chinese ? {
   liveSample: "Live sample", workingStatus: "Working", scanComplete: "Scan complete", inventoryReady: "Local inventory",
   historyReady: "Local history", reviewReady: "Ready to review", reviewApp: "Review",
   candidateScope: "Candidate scope", allScopes: "All", regularScope: "Regular", systemScope: "System", reviewScope: "Review only",
+  leftoverScope: "App leftovers", leftoverAction: "Move to Trash", leftoverDescription: "Old caches and logs from apps that are no longer installed",
+  noLeftovers: "This scan found no eligible app leftovers.", selectedLeftovers: " to move to Trash", trashedCount: " moved to Trash",
   noMatches: "No matching items", recentRuns: "Recent sessions", viewRun: "View", endedAt: "Ended",
   selectVisible: "Select regular matches", nothingSelected: "Nothing selected", selectedSystem: " system items", outsideFilter: " outside this filter"
 });

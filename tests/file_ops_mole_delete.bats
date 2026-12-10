@@ -286,6 +286,50 @@ EOF
     [[ -n "$(ls -A "$MOLE_TEST_TRASH_DIR" 2> /dev/null || true)" ]]
 }
 
+@test "mole_delete Trash honors the final owner guard and rechecks identity after the probe" {
+    local victim="$SANDBOX/guarded_resource"
+    mkdir -p "$victim"
+    printf 'original' > "$victim/data"
+
+    run env PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+export MOLE_DELETE_MODE=trash
+victim="$SANDBOX/guarded_resource"
+identity=$(mole_deletion_identity "$victim")
+guard() {
+    [[ "$1" == "$victim" ]] || return 98
+    printf '%s\n' "$probe" >> "$SANDBOX/guard.trace"
+    case "$probe" in
+        timeout) return 124 ;;
+        replacement)
+            mv "$victim" "$SANDBOX/original"
+            mkdir "$victim"
+            printf 'replacement' > "$victim/data"
+            ;;
+        allow) return 0 ;;
+    esac
+}
+probe=timeout
+rc=0
+mole_delete "$victim" false "$identity" "" "" guard || rc=$?
+[[ $rc -eq 124 && -f "$victim/data" ]] || exit 1
+probe=replacement
+rc=0
+mole_delete "$victim" false "$identity" "" "" guard || rc=$?
+[[ $rc -eq 1 && -f "$SANDBOX/original/data" && -f "$victim/data" ]] || exit 1
+[[ -z "$(ls -A "$MOLE_TEST_TRASH_DIR")" ]] || exit 1
+probe=allow
+identity=$(mole_deletion_identity "$victim")
+mole_delete "$victim" false "$identity" "" "" guard
+[[ ! -e "$victim" ]] || exit 1
+EOF
+
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$(cat "$SANDBOX/guard.trace")" == $'timeout\nreplacement\nallow' ]] || return 1
+    [[ -n "$(ls -A "$MOLE_TEST_TRASH_DIR")" ]]
+}
+
 @test "mole_delete moves sudo-required paths to invoking user Trash" {
     local victim="$SANDBOX/victim_sudo_trash"
     local fake_bin="$SANDBOX/bin"

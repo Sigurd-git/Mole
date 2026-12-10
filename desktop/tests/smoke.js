@@ -34,6 +34,11 @@ function ready(page, timeout) {
   return waitFor("#" + page, el => !el.hidden && el.dataset.state === "ready", timeout);
 }
 
+// Native test windows can be occluded by other apps or by the CI desktop.
+// Exercise the foreground sampling path without stealing focus in those environments.
+Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+document.dispatchEvent(new Event("visibilitychange"));
+
 await ready("overview", 50000);
 check(/^\d{1,3}$/.test(find("#health-score").textContent), "Expected a numeric health score from mo status");
 check(find("#cpu-usage").textContent.includes("%"), "CPU usage is missing");
@@ -117,18 +122,34 @@ check(find('[data-plan-scope="review"]').getAttribute("aria-pressed") === "true"
 check(!Array.from(document.querySelectorAll(".plan-item input")).some(input => !input.disabled), "Review-only files became selectable");
 click('[data-plan-scope="all"]');
 check(!find('[data-run-maintenance="clean"]').disabled, "Changing filter dropped the previous selection");
+filter.value = "burrowsmokeleftover";
+filter.dispatchEvent(new Event("input"));
+const leftovers = Array.from(document.querySelectorAll(".plan-item"));
+const leftoverRows = path => leftovers.filter(row => row.querySelector(".item-label small")?.textContent === path);
+check(leftoverRows(leftoverFixturePath).length === 1 && leftoverRows(keptLeftoverFixturePath).length === 1,
+  "Missing or duplicate leftover fixtures: " + find("#preview-output").textContent.slice(0, 800));
+check(find("#select-visible").disabled && leftovers.every(row => row.dataset.scope === "leftover" && !row.querySelector("input").checked),
+  "Leftovers must start unchecked and excluded from regular batch selection");
+click('[data-plan-scope="leftover"]');
+const leftoverRowsInScope = Array.from(document.querySelectorAll(".plan-item"));
+check(leftoverRowsInScope.length === 2, "The leftover scope must show both test resources");
+leftoverRowsInScope.find(row => row.querySelector(".item-label small")?.textContent === leftoverFixturePath).querySelector("input").click();
+check(leftoverRowsInScope.filter(row => row.querySelector("input").checked).length === 1, "Leftovers must be individually selectable");
 filter.value = "";
 filter.dispatchEvent(new Event("input"));
 await window.webkit.messageHandlers.burrow.postMessage({operation: "captureCleanup"});
 click('[data-run-maintenance="clean"]');
 await waitFor("#maintenance", el => el.dataset.state === "result", 300000);
 check(find("#preview-output").textContent.includes(selectedFixturePath), "Missing selected cleanup result");
+check(Array.from(find("#preview-output").querySelectorAll(".result-line")).some(row =>
+  row.querySelector(".item-label")?.textContent === leftoverFixturePath && row.querySelector(".chip")?.textContent === t("trashed")),
+"Missing Trash outcome for the selected leftover");
 click("#maintenance-home");
 click('[data-preview="optimize"]');
 await ready("maintenance", 185000);
 check(find("#preview-output").textContent.length > 0, "Optimization dry run returned no output");
 check(!find('[data-run-maintenance="optimize"]').hidden, "Reviewed optimization is missing its in-app action");
-tests.push("selective cleanup with retained sibling and optimization task review");
+tests.push("selective permanent cleanup, optional leftovers moved to Trash, and optimization task review");
 
 click('[data-page="history"]');
 await ready("history", 25000);

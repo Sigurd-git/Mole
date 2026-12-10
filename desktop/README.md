@@ -10,9 +10,11 @@ Burrow is a macOS desktop companion for this Mole CLI fork. It uses an AppKit wi
 | Maintenance | Filter by name, path or scope. Review the selected count and estimated space before cleaning, then check the outcome. Inspect optimization tasks before running them. |
 | Activity | Open recent cleanup, maintenance and preview sessions to see the operation counts recorded by the CLI. |
 
-The menu bar displays live CPU use, memory use percentage and macOS memory pressure while Burrow is running. Its popover shows memory, storage, network activity, and the busiest sampled processes. Closing the main window keeps the menu bar running.
+The menu bar displays live CPU use, memory use and macOS memory pressure. Open it for a health overview, CPU, memory, storage and disk activity, and network traffic. Sort the five busiest sampled processes by CPU or memory, inspect any entry, and request a normal quit for eligible applications after confirming. The popover also reports camera and audio input activity where macOS exposes it and summarizes completed work from the latest 40 local sessions. A missing sensor reading appears as a dash. Low latency mode and automatic updates are unavailable.
 
-Burrow requests administrator authorization for protected uninstalls and system maintenance through a native password dialog. The CLI runs as the current user and sudo scopes authorization to the operation’s private session. System cleanup scanning is opt-in. Cleanup rechecks each selection before permanently removing it. Owner-managed items and overlapping parent directories are shown for review. Storage and application removal use the Trash.
+Use **Keep awake** for 30 minutes, one hour or two hours. **Clean screen** temporarily pauses keyboard and pointer input after confirmation and requires Accessibility permission. Press Esc to end it, or let it end on its own after two minutes. Closing the main window keeps the menu bar running; quitting Burrow ends both temporary modes.
+
+Burrow requests administrator authorization for protected uninstalls and system maintenance through a native password dialog. The CLI runs as the current user and sudo scopes authorization to the operation’s private session. System cleanup scanning is opt-in. Cleanup rechecks each selection before removing it. The **App leftovers** filter shows eligible old caches and logs from apps that are no longer installed. Select them separately to move them to the Trash. They are excluded from regular batch selection and from the estimate of space freed. Owner-managed items and overlapping parent directories are shown for review. Storage and application removal also use the Trash.
 
 ## Build and run
 

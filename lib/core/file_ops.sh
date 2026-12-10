@@ -2629,9 +2629,9 @@ _mole_report_unverified_delete() {
 
 # Route a deletion through either macOS Trash or permanent rm, while logging
 # every call for forensic review. Designed for destructive paths where undo
-# matters (e.g. uninstall). Not used by cache-clean paths.
+# matters (e.g. uninstall or reviewed app leftovers).
 #
-# Usage: mole_delete <path> [needs_sudo=false] [expected_dev_inode_mtime] [expected_file_sha256] [expected_absent_path]
+# Usage: mole_delete <path> [needs_sudo=false] [expected_dev_inode_mtime] [expected_file_sha256] [expected_absent_path] [trash_final_guard]
 #
 # Environment:
 #   MOLE_DELETE_MODE      "permanent" (default) or "trash"; other values fail
@@ -2655,6 +2655,7 @@ mole_delete() {
     local expected_identity="${3:-}"
     local expected_file_sha256="${4:-}"
     local expected_absent_path="${5:-}"
+    local _mole_trash_final_guard="${6:-}"
     local mode="${MOLE_DELETE_MODE:-permanent}"
 
     [[ -z "$path" ]] && return 1
@@ -3013,6 +3014,14 @@ _mole_trash_target_still_safe() {
     if mole_rc_timeout_or_signal "$live_cache_guard_rc"; then
         _mole_record_clean_cancellation "$live_cache_guard_rc"
         return "$live_cache_guard_rc"
+    fi
+
+    # A caller can recheck ownership after sizing, on every Trash route.
+    # Rebind the approved path below even when that probe succeeded.
+    if [[ -n "${_mole_trash_final_guard:-}" ]]; then
+        local final_guard_rc=0
+        "$_mole_trash_final_guard" "$path" || final_guard_rc=$?
+        [[ $final_guard_rc -eq 0 ]] || return "$final_guard_rc"
     fi
 
     if [[ -n "$expected_parent" ]]; then

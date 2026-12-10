@@ -6,7 +6,7 @@ import WebKit
 final class DesktopSmokeTest {
     let fixture: URL
     let uninstallFixture: URL
-    var checkStatusMenu: (() -> Bool)?
+    var checkStatusMenu: ((URL) -> Bool)?
     private let script: URL
     private let output: URL
     private var started = false
@@ -28,7 +28,9 @@ final class DesktopSmokeTest {
             let fixtures = [
                 "fixture": fixture.path, "uninstallFixture": uninstallFixture.path,
                 "selectedFixturePath": environment["BURROW_SMOKE_CLEAN"] ?? "",
-                "keptFixturePath": environment["BURROW_SMOKE_KEEP"] ?? ""
+                "keptFixturePath": environment["BURROW_SMOKE_KEEP"] ?? "",
+                "leftoverFixturePath": environment["BURROW_SMOKE_LEFTOVER"] ?? "",
+                "keptLeftoverFixturePath": environment["BURROW_SMOKE_LEFTOVER_KEEP"] ?? ""
             ]
             webView.callAsyncJavaScript(source, arguments: fixtures, in: nil, in: .page) { result in
                 switch result {
@@ -37,8 +39,8 @@ final class DesktopSmokeTest {
                         self.fail("Smoke script did not return a test report.")
                         return
                     }
-                    guard self.checkStatusMenu?() == true else {
-                        self.fail("The menu bar did not open its sampled popover.")
+                    guard self.checkStatusMenu?(self.output.appendingPathComponent("menu.png")) == true else {
+                        self.fail("The menu bar sample, history summary, or popover failed verification.")
                         return
                     }
                     self.captureReport(report, webView: webView)

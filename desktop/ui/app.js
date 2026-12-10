@@ -638,7 +638,11 @@ function renderPreview() {
   if (plan.kind === "clean") {
     if (plan.executed) {
       const n = plan.outcomes.filter(row => row.status === "removed").length;
-      $("preview-summary").textContent = count(n, "removedCount") + " · " + count(plan.outcomes.length - n, "retainedCount");
+      const moved = plan.outcomes.filter(row => row.status === "trashed").length;
+      $("preview-summary").textContent = [
+        count(n, "removedCount"), moved ? count(moved, "trashedCount") : "",
+        count(plan.outcomes.length - n - moved, "retainedCount")
+      ].filter(Boolean).join(" · ");
       $("preview-output").replaceChildren(resultPaths(plan.outcomes));
     } else cleanGroups(plan);
   } else {
@@ -706,7 +710,7 @@ async function runMaintenance(kind) {
       notice("maintenance", t("authRetry"), "error");
       return;
     }
-    const ok = kind === "clean" ? !result.message && result.outcomes.every(row => row.status === "removed") : result.ok;
+    const ok = kind === "clean" ? !result.message && result.outcomes.every(row => ["removed", "trashed"].includes(row.status)) : result.ok;
     state.preview = { kind, output: plainTranscript(result.output || ""), outcomes: result.outcomes, executed: true, ok };
     invalidateHistory();
     $("maintenance").dataset.state = "result";

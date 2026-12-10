@@ -40,6 +40,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 bundle, fixture, script, output = map(pathlib.Path, sys.argv[1:])
@@ -65,18 +66,27 @@ with tempfile.TemporaryDirectory(prefix="BurrowFixture-", dir=apps) as sandbox:
     cache = pathlib.Path.home() / "Library/Caches"
     selected = cache / ("Burrow-Selection-Remove-" + uuid.uuid4().hex)
     kept = cache / ("Burrow-Selection-Keep-" + uuid.uuid4().hex)
+    leftover = cache / ("org.example.burrowsmokeleftover." + uuid.uuid4().hex)
+    kept_leftover = cache.parent / "Logs" / ("org.example.burrowsmokeleftover." + uuid.uuid4().hex)
     selected.write_bytes(bytes(32768))
     kept.write_bytes(bytes(32768))
     try:
+        old = time.time() - 45 * 86400
+        for item in (leftover, kept_leftover):
+            item.write_bytes(bytes(32768))
+            os.utime(item, (old, old))
         with tempfile.TemporaryDirectory(prefix="trash-", dir=output) as trash:
             subprocess.run(
                 [str(bundle / "Contents/MacOS/Burrow"), "--smoke-test", str(fixture), str(script), str(output), str(test_app),
                  "-AppleLanguages", "(zh-Hans)" if platform.machine() == "arm64" else "(en)"],
-                env={**os.environ, "MOLE_TEST_TRASH_DIR": trash, "BURROW_SMOKE_CLEAN": str(selected), "BURROW_SMOKE_KEEP": str(kept)},
+                env={**os.environ, "MOLE_TEST_TRASH_DIR": trash, "BURROW_SMOKE_CLEAN": str(selected), "BURROW_SMOKE_KEEP": str(kept),
+                     "BURROW_SMOKE_LEFTOVER": str(leftover), "BURROW_SMOKE_LEFTOVER_KEEP": str(kept_leftover)},
                 check=True, timeout=630,
             )
             if selected.exists() or not kept.is_file():
                 sys.exit("The selected cleanup candidate or its unchecked sibling has the wrong final state.")
+            if leftover.exists() or not kept_leftover.is_file() or not any(pathlib.Path(trash).glob(leftover.name + ".*")):
+                sys.exit("The checked leftover must move to the isolated Trash and the unchecked leftover must stay.")
             if (fixture / "Project α").exists() or not (fixture / "note.txt").is_file():
                 sys.exit("Directory Trash move failed or its sibling disappeared.")
             if test_app.exists() or not any(pathlib.Path(trash).glob("Burrow Smoke Fixture.app.*")):
@@ -84,6 +94,8 @@ with tempfile.TemporaryDirectory(prefix="BurrowFixture-", dir=apps) as sandbox:
     finally:
         selected.unlink(missing_ok=True)
         kept.unlink(missing_ok=True)
+        leftover.unlink(missing_ok=True)
+        kept_leftover.unlink(missing_ok=True)
 if not report.is_file():
     sys.exit("The app exited without a smoke report.")
 outcome = json.loads(report.read_text())
